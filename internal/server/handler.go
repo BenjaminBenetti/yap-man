@@ -13,11 +13,18 @@ import (
 	"strings"
 
 	"github.com/BenjaminBenetti/yap-man/internal/dictation"
+	"github.com/BenjaminBenetti/yap-man/internal/speech"
 )
 
 // Dictator turns a WAV recording into text.
 type Dictator interface {
 	Dictate(ctx context.Context, wav []byte, clean bool) (dictation.Result, error)
+}
+
+// TurnJudge tells whether the speaker in a WAV recording is done talking. It
+// returns speech.ErrNoTurnModel if it has no way to tell.
+type TurnJudge interface {
+	TurnEnded(ctx context.Context, wav []byte) (bool, error)
 }
 
 // Options are the limits and the key the API enforces.
@@ -31,12 +38,15 @@ type Options struct {
 //	GET  /health         200 while the server runs; needs no key
 //	POST /v1/dictations  a WAV file in, a dictation.Result out;
 //	                     ?clean=false returns the text as recognized
-func NewHandler(dictator Dictator, options Options, log *slog.Logger) http.Handler {
+//	POST /v1/turns       a WAV file in, {"ended": bool} out: whether the
+//	                     speaker is done; 501 if there is no model for it
+func NewHandler(dictator Dictator, judge TurnJudge, options Options, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	mux.Handle("POST /v1/dictations", requireKey(options.Key, dictate(dictator, options.MaxAudioBytes, log)))
+	mux.Handle("POST /v1/turns", requireKey(options.Key, judgeTurn(judge, options.MaxAudioBytes, log)))
 	return mux
 }
 
@@ -57,17 +67,8 @@ func requireKey(key string, next http.Handler) http.Handler {
 // dictate handles one recording.
 func dictate(dictator Dictator, maxBytes int64, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		wav, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBytes))
-		var tooLarge *http.MaxBytesError
-		switch {
-		case errors.As(err, &tooLarge):
-			writeError(w, http.StatusRequestEntityTooLarge, "the recording is too long")
-			return
-		case err != nil:
-			writeError(w, http.StatusBadRequest, "the recording did not arrive completely")
-			return
-		case !isWAV(wav):
-			writeError(w, http.StatusUnsupportedMediaType, "the recording is not a WAV file")
+		wav, ok := readWAV(w, r, maxBytes)
+		if !ok {
 			return
 		}
 		result, err := dictator.Dictate(r.Context(), wav, r.URL.Query().Get("clean") != "false")
@@ -78,6 +79,44 @@ func dictate(dictator Dictator, maxBytes int64, log *slog.Logger) http.Handler {
 		}
 		writeJSON(w, http.StatusOK, result)
 	})
+}
+
+// judgeTurn answers whether one speaker is done talking.
+func judgeTurn(judge TurnJudge, maxBytes int64, log *slog.Logger) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		wav, ok := readWAV(w, r, maxBytes)
+		if !ok {
+			return
+		}
+		ended, err := judge.TurnEnded(r.Context(), wav)
+		switch {
+		case errors.Is(err, speech.ErrNoTurnModel):
+			writeError(w, http.StatusNotImplemented, "there is no model that can tell")
+		case err != nil:
+			log.Error("judging a turn failed", "error", err)
+			writeError(w, http.StatusBadGateway, "the speech service is not working right now")
+		default:
+			writeJSON(w, http.StatusOK, map[string]bool{"ended": ended})
+		}
+	})
+}
+
+// readWAV returns the recording in a request. If there is none it replies with
+// what is wrong and returns false.
+func readWAV(w http.ResponseWriter, r *http.Request, maxBytes int64) ([]byte, bool) {
+	wav, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBytes))
+	var tooLarge *http.MaxBytesError
+	switch {
+	case errors.As(err, &tooLarge):
+		writeError(w, http.StatusRequestEntityTooLarge, "the recording is too long")
+	case err != nil:
+		writeError(w, http.StatusBadRequest, "the recording did not arrive completely")
+	case !isWAV(wav):
+		writeError(w, http.StatusUnsupportedMediaType, "the recording is not a WAV file")
+	default:
+		return wav, true
+	}
+	return nil, false
 }
 
 // isWAV reports whether data starts like a WAV file.

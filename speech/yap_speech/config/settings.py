@@ -13,6 +13,7 @@ class Settings:
 
     model_path: Path
     model_name: str
+    turn_model_path: Path | None
     backend: str
     language: str
     api_key: str | None
@@ -26,9 +27,11 @@ class Settings:
         path = env.get("SPEECH_MODEL_PATH", "")
         if not path:
             raise ValueError("SPEECH_MODEL_PATH is not set")
+        turn_path = env.get("SPEECH_TURN_MODEL_PATH")
         return cls(
             model_path=Path(path),
             model_name=env.get("SPEECH_MODEL_NAME") or Path(path).stem,
+            turn_model_path=Path(turn_path) if turn_path else None,
             backend=env.get("SPEECH_BACKEND") or "auto",
             language=env.get("SPEECH_LANGUAGE") or "en",
             api_key=env.get("SPEECH_API_KEY") or None,

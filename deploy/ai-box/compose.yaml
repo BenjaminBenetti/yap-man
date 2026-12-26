@@ -12,6 +12,7 @@ services:
       SPEECH_MODEL_PATH: /models/cohere-transcribe-2.0-Q8_0.gguf
       SPEECH_MODEL_NAME: cohere-transcribe-2.0
       SPEECH_BACKEND: vulkan
+      SPEECH_TURN_MODEL_PATH: /models/smart-turn-v3.2-F32.gguf
     volumes: ["./models:/models:ro"]
     read_only: true
     tmpfs: ["/tmp"]

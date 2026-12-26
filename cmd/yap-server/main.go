@@ -46,7 +46,7 @@ func serve(config serverconfig.Config, log *slog.Logger) error {
 	defer stop()
 	httpServer := &http.Server{
 		Addr:              config.Listen,
-		Handler:           server.NewHandler(newService(config, log), server.Options{Key: config.Key, MaxAudioBytes: config.MaxAudioBytes}, log),
+		Handler:           server.NewHandler(newService(config, log), speech.NewTurnJudge(newAPI(config.Speech)), server.Options{Key: config.Key, MaxAudioBytes: config.MaxAudioBytes}, log),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       2 * time.Minute,
 		IdleTimeout:       2 * time.Minute,

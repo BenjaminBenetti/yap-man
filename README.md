@@ -2,9 +2,25 @@
 
 Yap Manager: self-hosted voice dictation for Linux. You ramble, it types.
 
-Press a key, talk, press it again. The recording goes to your own server, which
-turns it into text and tidies it up, and the result lands wherever your cursor
-is.
+- **Hold the space bar and talk.** Let go, and the text goes into whatever has
+  keyboard focus. A tap is still a space.
+- **Super+Space** turns hands-free mode on and off: talk, and when you are done
+  the text is typed and Enter is pressed.
+- The microphone in the top bar has switches for both, and turns red while it
+  listens.
+
+The recording goes to your own server, which turns it into text and tidies it up.
+
+## Install
+
+Needs GNOME 50. Copy the `yap-man` binary to the computer, then:
+
+```
+./yap-man setup -server http://your-server:8091
+./yap-man install
+```
+
+Log out and back in once, so that GNOME loads the extension.
 
 ```
 desktop (yap-man) ──audio──► server: speech to text → cleanup
@@ -13,7 +29,9 @@ desktop (yap-man) ──audio──► server: speech to text → cleanup
 
 ## Parts
 
-- `cmd/yap-man`: the desktop app.
+- `cmd/yap-man`: the desktop app. `yap-man engine` records and talks to the
+  server, and `yap-man install` installs the extension that runs it.
+- `extension/`: the GNOME Shell extension: keys, pasting and the top bar.
 - `cmd/yap-server`: receives recordings and returns text. Runs in a container
   and needs two addresses: a transcription API and a chat API, both
   OpenAI-compatible. Copy `server.env.example` to `server.env`, fill it in and

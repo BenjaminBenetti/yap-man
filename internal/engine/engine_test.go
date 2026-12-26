@@ -1,0 +1,299 @@
+package engine
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"math/rand/v2"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/BenjaminBenetti/yap-man/internal/audio"
+)
+
+// fakeMic plays pieces of audio that the test queues.
+type fakeMic struct {
+	audio chan []byte
+	fail  chan error
+}
+
+// Record passes on what is queued until ctx is done or the microphone fails.
+func (m *fakeMic) Record(ctx context.Context, sink func([]byte)) error {
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case err := <-m.fail:
+			return err
+		case pcm := <-m.audio:
+			for len(pcm) > 0 {
+				n := min(len(pcm), audio.Bytes(20*time.Millisecond))
+				sink(pcm[:n])
+				pcm = pcm[n:]
+			}
+		}
+	}
+}
+
+// fakeServer numbers the recordings it gets, and judges pauses as it is told.
+type fakeServer struct {
+	mu       sync.Mutex
+	got      []time.Duration
+	err      error
+	ended    bool
+	turnErr  error
+	judgings int
+	release  chan struct{}
+}
+
+// Dictate returns "text 1", "text 2" and so on.
+func (s *fakeServer) Dictate(ctx context.Context, pcm []byte, clean bool) (string, error) {
+	if s.release != nil {
+		select {
+		case <-s.release:
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.got = append(s.got, audio.Duration(pcm))
+	if s.err != nil {
+		return "", s.err
+	}
+	text := "text " + string(rune('0'+len(s.got)))
+	if !clean {
+		text += " raw"
+	}
+	return text, nil
+}
+
+// TurnEnded gives the judgement that was set.
+func (s *fakeServer) TurnEnded(context.Context, []byte) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.judgings++
+	return s.ended, s.turnErr
+}
+
+// rig is an engine with fakes around it.
+type rig struct {
+	t        *testing.T
+	mic      *fakeMic
+	server   *fakeServer
+	commands chan Command
+	events   chan Event
+}
+
+// newRig starts an engine and waits until it is idle.
+func newRig(t *testing.T, server *fakeServer) *rig {
+	t.Helper()
+	r := &rig{
+		t:        t,
+		mic:      &fakeMic{audio: make(chan []byte), fail: make(chan error)},
+		server:   server,
+		commands: make(chan Command),
+		events:   make(chan Event, 1000),
+	}
+	in, out := io.Pipe()
+	go New(r.mic, server, NewEmitter(out)).Run(t.Context(), r.commands)
+	go func() {
+		lines := json.NewDecoder(in)
+		for {
+			var event Event
+			if lines.Decode(&event) != nil {
+				return
+			}
+			if event.Event != "level" {
+				r.events <- event
+			}
+		}
+	}()
+	r.expect(Event{Event: "state", State: Idle})
+	return r
+}
+
+// expect waits for the next event other than a level.
+func (r *rig) expect(want Event) {
+	r.t.Helper()
+	select {
+	case got := <-r.events:
+		if got != want {
+			r.t.Fatalf("got %+v, want %+v", got, want)
+		}
+	case <-time.After(5 * time.Second):
+		r.t.Fatalf("no event, want %+v", want)
+	}
+}
+
+// expectNothing checks that no event comes.
+func (r *rig) expectNothing() {
+	r.t.Helper()
+	select {
+	case got := <-r.events:
+		r.t.Fatalf("got %+v, want nothing", got)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+// start begins a recording.
+func (r *rig) start(mode Mode) {
+	r.t.Helper()
+	r.commands <- Command{Command: "start", Mode: mode}
+	r.expect(Event{Event: "state", State: Listening})
+}
+
+// noise returns sound with some variation, like a voice or a room.
+func noise(level byte, d time.Duration) []byte {
+	random := rand.New(rand.NewPCG(3, 4))
+	pcm := make([]byte, audio.Bytes(d))
+	for i := 1; i < len(pcm); i += 2 {
+		if level == 0 {
+			pcm[i-1] = byte(random.IntN(16))
+		} else {
+			pcm[i] = byte(random.IntN(int(level)))
+		}
+	}
+	return pcm
+}
+
+// TestHold checks a hold: everything said until the end comes back as one text.
+func TestHold(t *testing.T) {
+	r := newRig(t, &fakeServer{})
+	r.start(Hold)
+	r.mic.audio <- noise(20, time.Second)
+	r.commands <- Command{Command: "stop"}
+	r.expect(Event{Event: "state", State: Working})
+	r.mic.audio <- noise(20, 100*time.Millisecond) // the last word
+	r.expect(Event{Event: "text", Text: "text 1"})
+	r.expect(Event{Event: "state", State: Idle})
+	if got := r.server.got[0]; got != 1100*time.Millisecond {
+		t.Errorf("the server got %v", got)
+	}
+}
+
+// TestSlip checks that a hold too short to say anything does nothing.
+func TestSlip(t *testing.T) {
+	r := newRig(t, &fakeServer{})
+	r.start(Hold)
+	r.mic.audio <- noise(20, 40*time.Millisecond)
+	r.commands <- Command{Command: "stop"}
+	r.expect(Event{Event: "state", State: Working})
+	r.expect(Event{Event: "state", State: Idle})
+	if len(r.server.got) != 0 {
+		t.Error("the slip was sent")
+	}
+}
+
+// TestHandsFree checks that turns end when the server says so, are submitted,
+// and that listening goes on.
+func TestHandsFree(t *testing.T) {
+	r := newRig(t, &fakeServer{ended: true})
+	r.start(HandsFree)
+	r.mic.audio <- noise(0, time.Second)
+	for _, text := range []string{"text 1", "text 2"} {
+		r.mic.audio <- noise(40, time.Second)
+		r.mic.audio <- noise(0, 700*time.Millisecond)
+		r.expect(Event{Event: "text", Text: text, Submit: true})
+	}
+	r.commands <- Command{Command: "stop"}
+	r.expect(Event{Event: "state", State: Idle})
+	r.expectNothing()
+}
+
+// TestHandsFreeThinking checks that a pause in the middle of a turn, or one the
+// server cannot judge, only ends the turn when it gets long.
+func TestHandsFreeThinking(t *testing.T) {
+	for _, server := range []*fakeServer{{ended: false}, {turnErr: errors.New("no model")}} {
+		r := newRig(t, server)
+		r.start(HandsFree)
+		r.mic.audio <- noise(0, time.Second)
+		r.mic.audio <- noise(40, time.Second)
+		r.mic.audio <- noise(0, 1500*time.Millisecond)
+		r.mic.audio <- noise(40, time.Second)
+		r.expectNothing()
+		r.mic.audio <- noise(0, 3100*time.Millisecond)
+		r.expect(Event{Event: "text", Text: "text 1", Submit: true})
+		if server.judgings < 2 || len(server.got) != 1 {
+			t.Errorf("judged %d times, %d texts", server.judgings, len(server.got))
+		}
+	}
+}
+
+// TestHandsFreeSilence checks that nothing is sent while nobody talks.
+func TestHandsFreeSilence(t *testing.T) {
+	r := newRig(t, &fakeServer{ended: true})
+	r.start(HandsFree)
+	r.mic.audio <- noise(0, 10*time.Second)
+	r.commands <- Command{Command: "stop"}
+	r.expect(Event{Event: "state", State: Idle})
+	if len(r.server.got) != 0 {
+		t.Error("silence was sent")
+	}
+}
+
+// TestCancel checks that cancelling drops the recording and the work in progress.
+func TestCancel(t *testing.T) {
+	r := newRig(t, &fakeServer{release: make(chan struct{})})
+	r.start(Hold)
+	r.mic.audio <- noise(20, time.Second)
+	r.commands <- Command{Command: "cancel"}
+	r.expect(Event{Event: "state", State: Idle})
+
+	r.start(Hold)
+	r.mic.audio <- noise(20, time.Second)
+	r.commands <- Command{Command: "stop"}
+	r.expect(Event{Event: "state", State: Working})
+	time.Sleep(2 * tail) // now the server is working on it
+	r.commands <- Command{Command: "cancel"}
+	r.expect(Event{Event: "state", State: Idle})
+	r.expectNothing()
+
+	close(r.server.release)
+	r.start(Hold)
+	r.mic.audio <- noise(20, time.Second)
+	r.commands <- Command{Command: "stop"}
+	r.expect(Event{Event: "state", State: Working})
+	r.expect(Event{Event: "text", Text: "text 1"})
+}
+
+// TestFailures checks that a broken server or microphone is reported once, and
+// that what was said before the microphone broke is kept.
+func TestFailures(t *testing.T) {
+	r := newRig(t, &fakeServer{err: errors.New("speech to text is not working right now")})
+	r.start(Hold)
+	r.mic.audio <- noise(20, time.Second)
+	r.commands <- Command{Command: "stop"}
+	r.expect(Event{Event: "state", State: Working})
+	r.expect(Event{Event: "error", Message: "speech to text is not working right now"})
+	r.expect(Event{Event: "state", State: Idle})
+
+	r = newRig(t, &fakeServer{})
+	r.start(Hold)
+	r.mic.audio <- noise(20, time.Second)
+	r.mic.fail <- errors.New("the microphone stopped")
+	r.expect(Event{Event: "error", Message: "the microphone stopped"})
+	r.expect(Event{Event: "state", State: Working})
+	r.expect(Event{Event: "text", Text: "text 1"})
+}
+
+// TestProtocol checks the lines that the extension reads and writes.
+func TestProtocol(t *testing.T) {
+	var out bytes.Buffer
+	NewEmitter(&out).Emit(Event{Event: "text", Text: "a <b> & c", Submit: true})
+	if want := `"submit":true`; !strings.Contains(out.String(), want) || strings.Count(out.String(), "\n") != 1 {
+		t.Errorf("line = %q", out.String())
+	}
+	commands := make(chan Command, 2)
+	err := ReadCommands(strings.NewReader("{\"command\":\"start\",\"mode\":\"hands-free\"}\n{\"command\":\"stop\"}\n"), commands)
+	if first := <-commands; err != nil || first.Mode != HandsFree {
+		t.Errorf("got %+v, %v", first, err)
+	}
+	if err := ReadCommands(strings.NewReader("hello\n"), make(chan Command, 1)); err == nil {
+		t.Error("nonsense is not an error")
+	}
+}

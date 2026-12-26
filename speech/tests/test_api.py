@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from yap_speech.api.app import create_app
 from yap_speech.config.settings import Settings
 from yap_speech.transcription.engine import Style, Transcript
+from yap_speech.transcription.turn_detector import Turn
 
 KEY = {"Authorization": "Bearer secret"}
 URL = "/v1/audio/transcriptions"
@@ -97,6 +98,30 @@ def test_rejects_bad_uploads(client: TestClient, fake: FakeTranscriber) -> None:
     big = client.post(URL, headers=KEY, files={"file": audio(seconds=40)})
     assert big.status_code == 413
     assert fake.calls == []
+
+
+def test_turns(fake: FakeTranscriber) -> None:
+    """The turn detector's judgement is returned, to those with the key."""
+
+    class FakeDetector:
+        """Says that everyone is done talking."""
+
+        def judge(self, samples: np.ndarray) -> Turn:
+            """Judge one second of audio."""
+            assert len(samples) == 16_000
+            return Turn(ended=True, probability=0.9)
+
+    env = {"SPEECH_MODEL_PATH": "m.gguf", "SPEECH_API_KEY": "secret"}
+    client = TestClient(create_app(Settings.from_env(env), fake, FakeDetector()))
+    reply = client.post("/v1/audio/turns", headers=KEY, files={"file": audio()})
+    assert reply.json() == {"ended": True, "probability": 0.9}
+    assert client.post("/v1/audio/turns", files={"file": audio()}).status_code == 401
+
+
+def test_turns_without_a_model(client: TestClient) -> None:
+    """A service without a turn model says so, instead of guessing."""
+    reply = client.post("/v1/audio/turns", headers=KEY, files={"file": audio()})
+    assert reply.status_code == 501
 
 
 def test_health_and_models(client: TestClient) -> None:

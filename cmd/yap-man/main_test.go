@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 )
 
@@ -16,11 +17,16 @@ func TestRun(t *testing.T) {
 		{name: "version", args: []string{"version"}, wantCode: 0, wantStdout: "dev\n"},
 		{name: "no command", args: nil, wantCode: 2},
 		{name: "unknown command", args: []string{"sing"}, wantCode: 2},
+		{name: "too many words", args: []string{"version", "please"}, wantCode: 2},
+		{name: "setup without a server", args: []string{"setup"}, wantCode: 2},
+		{name: "setup without a key", args: []string{"setup", "-server", "http://x"}, wantCode: 1, wantStdout: "Server key: "},
+		{name: "engine before setup", args: []string{"engine"}, wantCode: 1, wantStdout: "{\"event\":\"error\",\"message\":\"yap-man is not set up: run yap-man setup\"}\n"},
 	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			if code := run(tt.args, &stdout, &stderr); code != tt.wantCode {
+			if code := run(tt.args, strings.NewReader(""), &stdout, &stderr); code != tt.wantCode {
 				t.Errorf("exit code = %d, want %d", code, tt.wantCode)
 			}
 			if stdout.String() != tt.wantStdout {

@@ -1,0 +1,58 @@
+import GObject from 'gi://GObject';
+import Gio from 'gi://Gio';
+import St from 'gi://St';
+
+import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
+
+const ICONS = {
+    idle: 'audio-input-microphone-symbolic',
+    listening: 'microphone-sensitivity-high-symbolic',
+    working: 'content-loading-symbolic',
+};
+
+/** The microphone in the top bar: shows what Yap Man is doing, and has its switches. */
+export const Indicator = GObject.registerClass({
+    Signals: {'hands-free-toggled': {param_types: [GObject.TYPE_BOOLEAN]}},
+}, class YapManIndicator extends PanelMenu.Button {
+    /**
+     * @param {Gio.Settings} settings - the extension's settings
+     */
+    _init(settings) {
+        super._init(0.5, 'Yap Man');
+        this._icon = new St.Icon({style_class: 'system-status-icon'});
+        this.add_child(this._icon);
+
+        this._addSettingSwitch(settings, 'hold-to-talk', 'Hold space to talk');
+        this._handsFree = new PopupMenu.PopupSwitchMenuItem('Hands-free', false);
+        this._handsFree.connect('toggled', (_item, on) => this.emit('hands-free-toggled', on));
+        this.menu.addMenuItem(this._handsFree);
+        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        this._addSettingSwitch(settings, 'press-enter', 'Press Enter when hands-free');
+        this._addSettingSwitch(settings, 'tidy', 'Tidy up what I say');
+        this.showState('idle', false);
+    }
+
+    /**
+     * @param {string} state - idle, listening or working
+     * @param {boolean} handsFree - whether hands-free mode is on
+     */
+    showState(state, handsFree) {
+        this._icon.icon_name = ICONS[state];
+        for (const name of Object.keys(ICONS))
+            this._icon.remove_style_class_name(`yap-man-${name}`);
+        this._icon.add_style_class_name(`yap-man-${state}`);
+        this._handsFree.setToggleState(handsFree);
+    }
+
+    /**
+     * @param {Gio.Settings} settings - the extension's settings
+     * @param {string} key - the setting the switch is for
+     * @param {string} label - what the switch says
+     */
+    _addSettingSwitch(settings, key, label) {
+        const item = new PopupMenu.PopupSwitchMenuItem(label, settings.get_boolean(key));
+        settings.bind(key, item._switch, 'state', Gio.SettingsBindFlags.DEFAULT);
+        this.menu.addMenuItem(item);
+    }
+});

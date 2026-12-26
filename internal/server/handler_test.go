@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/BenjaminBenetti/yap-man/internal/dictation"
+	"github.com/BenjaminBenetti/yap-man/internal/speech"
 )
 
 const wav = "RIFF\x00\x00\x00\x00WAVEdata"
@@ -49,7 +50,7 @@ func TestDictations(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			fake := &fakeDictator{err: tt.err}
-			handler := NewHandler(fake, Options{Key: "k", MaxAudioBytes: 64}, slog.New(slog.DiscardHandler))
+			handler := NewHandler(fake, fakeJudge{}, Options{Key: "k", MaxAudioBytes: 64}, slog.New(slog.DiscardHandler))
 			req := httptest.NewRequest(http.MethodPost, "/v1/dictations"+tt.query, strings.NewReader(tt.body))
 			if tt.key != "" {
 				req.Header.Set("Authorization", tt.key)
@@ -69,10 +70,48 @@ func TestDictations(t *testing.T) {
 	}
 }
 
+// fakeJudge answers with a fixed judgement or error.
+type fakeJudge struct {
+	ended bool
+	err   error
+}
+
+// TurnEnded returns the fixed answer.
+func (f fakeJudge) TurnEnded(context.Context, []byte) (bool, error) { return f.ended, f.err }
+
+// TestTurns checks each kind of answer about a turn.
+func TestTurns(t *testing.T) {
+	tests := []struct {
+		name, key, body string
+		judge           fakeJudge
+		wantStatus      int
+		wantBody        string
+	}{
+		{"done", "Bearer k", wav, fakeJudge{ended: true}, 200, `{"ended":true}`},
+		{"pausing", "Bearer k", wav, fakeJudge{}, 200, `{"ended":false}`},
+		{"no model", "Bearer k", wav, fakeJudge{err: speech.ErrNoTurnModel}, 501, "no model"},
+		{"service is down", "Bearer k", wav, fakeJudge{err: errors.New("x")}, 502, "not working"},
+		{"no key", "", wav, fakeJudge{ended: true}, 401, "key"},
+		{"not audio", "Bearer k", "hi", fakeJudge{ended: true}, 415, "not a WAV"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			handler := NewHandler(&fakeDictator{}, tt.judge, Options{Key: "k", MaxAudioBytes: 64}, slog.New(slog.DiscardHandler))
+			req := httptest.NewRequest(http.MethodPost, "/v1/turns", strings.NewReader(tt.body))
+			req.Header.Set("Authorization", tt.key)
+			reply := httptest.NewRecorder()
+			handler.ServeHTTP(reply, req)
+			if reply.Code != tt.wantStatus || !strings.Contains(reply.Body.String(), tt.wantBody) {
+				t.Errorf("got %d %s; want %d with %s", reply.Code, reply.Body, tt.wantStatus, tt.wantBody)
+			}
+		})
+	}
+}
+
 // TestHealth checks that health needs no key.
 func TestHealth(t *testing.T) {
 	reply := httptest.NewRecorder()
-	NewHandler(&fakeDictator{}, Options{Key: "k"}, slog.New(slog.DiscardHandler)).
+	NewHandler(&fakeDictator{}, fakeJudge{}, Options{Key: "k"}, slog.New(slog.DiscardHandler)).
 		ServeHTTP(reply, httptest.NewRequest(http.MethodGet, "/health", nil))
 	if reply.Code != http.StatusOK {
 		t.Errorf("status = %d", reply.Code)

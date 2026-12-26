@@ -1,0 +1,332 @@
+package engine
+
+import (
+	"context"
+	"time"
+
+	"github.com/BenjaminBenetti/yap-man/internal/audio"
+	"github.com/BenjaminBenetti/yap-man/internal/turn"
+)
+
+const (
+	// tail is recorded after the key is let go, so the last word is not cut off.
+	tail = 200 * time.Millisecond
+	// shortest is the least audio worth sending: anything less is a slip.
+	shortest = 300 * time.Millisecond
+	// judged is how much of the end of a turn the server gets to judge.
+	judged = 8 * time.Second
+	// judgeTimeout is how long to wait for a judgement: later it is no use.
+	judgeTimeout = 2 * time.Second
+	// longestHold stops a recording whose end never comes.
+	longestHold = 10 * time.Minute
+	// levelEvery is how many pieces of audio there are to each level event.
+	levelEvery = 3
+	// backlog is how many texts can be waiting for the server.
+	backlog = 32
+)
+
+// Recorder passes audio from the microphone to sink until ctx is done.
+type Recorder interface {
+	Record(ctx context.Context, sink func(pcm []byte)) error
+}
+
+// Server turns speech into text and judges whether a speaker is done.
+type Server interface {
+	Dictate(ctx context.Context, pcm []byte, clean bool) (string, error)
+	TurnEnded(ctx context.Context, pcm []byte) (bool, error)
+}
+
+// Engine runs one recording at a time. All its state belongs to the goroutine
+// in Run; everything else reaches it through the inbox.
+type Engine struct {
+	recorder Recorder
+	server   Server
+	emitter  *Emitter
+
+	inbox   chan func()
+	jobs    chan job
+	session *session
+	pending int
+	state   State
+	// cancelJobs drops the dictations that are being worked on.
+	cancelJobs context.CancelFunc
+	jobsCtx    context.Context
+}
+
+// session is one recording, from start to stop.
+type session struct {
+	mode     Mode
+	raw      bool
+	stop     context.CancelFunc
+	pcm      []byte
+	turns    *turn.Segmenter
+	talking  bool
+	stopping bool
+	pieces   int
+	// turnID tells a late judgement about an earlier pause from a current one.
+	turnID int
+}
+
+// job is one recording for the server to turn into text.
+type job struct {
+	ctx    context.Context
+	pcm    []byte
+	raw    bool
+	submit bool
+}
+
+// New returns an Engine.
+func New(recorder Recorder, server Server, emitter *Emitter) *Engine {
+	return &Engine{
+		recorder: recorder,
+		server:   server,
+		emitter:  emitter,
+		inbox:    make(chan func(), 64),
+		jobs:     make(chan job, backlog),
+	}
+}
+
+// Run carries out commands until ctx is done or commands is closed.
+func (e *Engine) Run(ctx context.Context, commands <-chan Command) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	e.jobsCtx, e.cancelJobs = context.WithCancel(ctx)
+	go e.work(ctx)
+	e.show()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case command, ok := <-commands:
+			if !ok {
+				return
+			}
+			e.carryOut(ctx, command)
+		case handle := <-e.inbox:
+			handle()
+		}
+		e.show()
+	}
+}
+
+// carryOut runs one command. Commands that make no sense right now do nothing.
+func (e *Engine) carryOut(ctx context.Context, command Command) {
+	switch command.Command {
+	case "start":
+		if e.session == nil {
+			e.start(ctx, command)
+		}
+	case "stop":
+		if e.session != nil {
+			e.stopSoon(ctx, e.session)
+		}
+	case "cancel":
+		e.end()
+		e.cancelJobs()
+		e.jobsCtx, e.cancelJobs = context.WithCancel(ctx)
+	}
+}
+
+// start opens the microphone.
+func (e *Engine) start(ctx context.Context, command Command) {
+	recording, stop := context.WithCancel(ctx)
+	current := &session{mode: command.Mode, raw: command.Raw, stop: stop}
+	if command.Mode == HandsFree {
+		current.turns = turn.NewSegmenter(turn.DefaultTiming)
+	}
+	e.session = current
+	go func() {
+		err := e.recorder.Record(recording, func(pcm []byte) {
+			piece := append([]byte(nil), pcm...)
+			e.send(recording, func() { e.hear(ctx, current, piece) })
+		})
+		if err != nil {
+			e.send(ctx, func() { e.microphoneFailed(current, err) })
+		}
+	}()
+}
+
+// send runs handle on the engine's goroutine, unless ctx is done first.
+func (e *Engine) send(ctx context.Context, handle func()) {
+	select {
+	case e.inbox <- handle:
+	case <-ctx.Done():
+	}
+}
+
+// hear takes in one piece of audio.
+func (e *Engine) hear(ctx context.Context, from *session, pcm []byte) {
+	if from != e.session {
+		return
+	}
+	if from.mode == HandsFree {
+		e.hearTurn(ctx, from, pcm)
+	} else {
+		from.pcm = append(from.pcm, pcm...)
+		from.talking = true
+		if audio.Duration(from.pcm) >= longestHold {
+			e.finishHold(from)
+			return
+		}
+	}
+	from.pieces++
+	if from.pieces%levelEvery == 0 {
+		e.emitter.Emit(Event{Event: "level", Level: audio.Loudness(pcm), Talking: from.talking})
+	}
+}
+
+// hearTurn takes in one piece of audio in hands-free mode.
+func (e *Engine) hearTurn(ctx context.Context, from *session, pcm []byte) {
+	switch from.turns.Feed(pcm) {
+	case turn.Started:
+		from.talking = true
+		from.turnID++
+	case turn.Paused:
+		e.judge(ctx, from)
+	case turn.Ended:
+		e.finishTurn(from)
+	case turn.Nothing:
+	}
+}
+
+// judge asks the server whether the pause is the end of the turn. If the server
+// cannot tell, a longer silence ends it.
+func (e *Engine) judge(ctx context.Context, from *session) {
+	said := from.turns.Turn()
+	if extra := len(said) - audio.Bytes(judged); extra > 0 {
+		said = said[extra:]
+	}
+	said = append([]byte(nil), said...)
+	id := from.turnID
+	paused := from.turns.Quiet()
+	go func() {
+		asking, cancel := context.WithTimeout(ctx, judgeTimeout)
+		defer cancel()
+		ended, err := e.server.TurnEnded(asking, said)
+		if err != nil || !ended {
+			return
+		}
+		e.send(ctx, func() {
+			// They may have gone on talking while the server was listening.
+			if from == e.session && from.turnID == id && from.talking && from.turns.Quiet() >= paused {
+				e.finishTurn(from)
+			}
+		})
+	}()
+}
+
+// finishTurn sends what was said in a turn, and listens for the next one.
+func (e *Engine) finishTurn(from *session) {
+	from.talking = false
+	e.submit(job{pcm: from.turns.Finish(), raw: from.raw, submit: true})
+}
+
+// stopSoon ends a recording, after the tail in hold mode.
+func (e *Engine) stopSoon(ctx context.Context, from *session) {
+	if from.mode == HandsFree {
+		if from.talking {
+			e.finishTurn(from)
+		}
+		e.end()
+		return
+	}
+	if from.stopping {
+		return
+	}
+	from.stopping = true
+	time.AfterFunc(tail, func() {
+		e.send(ctx, func() {
+			if from == e.session {
+				e.finishHold(from)
+			}
+		})
+	})
+}
+
+// finishHold sends what was said while the key was held.
+func (e *Engine) finishHold(from *session) {
+	e.end()
+	e.submit(job{pcm: from.pcm, raw: from.raw})
+}
+
+// end closes the microphone and drops the recording.
+func (e *Engine) end() {
+	if e.session != nil {
+		e.session.stop()
+		e.session = nil
+	}
+}
+
+// microphoneFailed ends the recording, keeping what was heard so far.
+func (e *Engine) microphoneFailed(from *session, err error) {
+	if from != e.session {
+		return
+	}
+	e.emitter.Emit(Event{Event: "error", Message: err.Error()})
+	if from.mode == HandsFree {
+		if from.talking {
+			e.finishTurn(from)
+		}
+		e.end()
+		return
+	}
+	e.finishHold(from)
+}
+
+// submit queues a recording for the server.
+func (e *Engine) submit(next job) {
+	if audio.Duration(next.pcm) < shortest {
+		return
+	}
+	next.ctx = e.jobsCtx
+	select {
+	case e.jobs <- next:
+		e.pending++
+	default:
+		e.emitter.Emit(Event{Event: "error", Message: "the server cannot keep up, so the last thing you said was dropped"})
+	}
+}
+
+// work has the server turn recordings into text, one at a time so that the
+// texts come back in the order they were said.
+func (e *Engine) work(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case next := <-e.jobs:
+			text, err := "", next.ctx.Err()
+			if err == nil {
+				text, err = e.server.Dictate(next.ctx, next.pcm, !next.raw)
+			}
+			e.send(ctx, func() { e.finished(next, text, err) })
+		}
+	}
+}
+
+// finished hands over the text of one recording.
+func (e *Engine) finished(done job, text string, err error) {
+	e.pending--
+	switch {
+	case done.ctx.Err() != nil:
+	case err != nil:
+		e.emitter.Emit(Event{Event: "error", Message: err.Error()})
+	case text != "":
+		e.emitter.Emit(Event{Event: "text", Text: text, Submit: done.submit})
+	}
+}
+
+// show reports the state if it changed.
+func (e *Engine) show() {
+	state := Idle
+	switch {
+	case e.session != nil && !e.session.stopping:
+		state = Listening
+	case e.session != nil || e.pending > 0:
+		state = Working
+	}
+	if state != e.state {
+		e.state = state
+		e.emitter.Emit(Event{Event: "state", State: state})
+	}
+}

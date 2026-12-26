@@ -10,6 +10,7 @@ import secrets
 import time
 from typing import Annotated, Literal
 
+import numpy as np
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import PlainTextResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -17,14 +18,17 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from yap_speech.audio.decoder import SAMPLE_RATE, UnreadableAudioError, decode
 from yap_speech.config.settings import Settings
 from yap_speech.transcription.engine import Style, Transcriber
+from yap_speech.transcription.turn_detector import TurnDetector
 
 log = logging.getLogger(__name__)
 
 _bearer = HTTPBearer(auto_error=False)
 
 
-def create_app(settings: Settings, transcriber: Transcriber) -> FastAPI:
-    """Build the API around a loaded transcriber."""
+def create_app(
+    settings: Settings, transcriber: Transcriber, turn_detector: TurnDetector | None = None
+) -> FastAPI:
+    """Build the API around loaded models. The turn detector is optional."""
     app = FastAPI(title="yap-man speech", docs_url=None, redoc_url=None, openapi_url=None)
 
     def require_key(
@@ -44,6 +48,13 @@ def create_app(settings: Settings, transcriber: Transcriber) -> FastAPI:
             raise HTTPException(411, "a Content-Length header is required")
         if int(length) > settings.max_upload_bytes:
             raise HTTPException(413, "the audio file is too large")
+
+    def read_audio(file: UploadFile) -> np.ndarray:
+        """Decode an upload, or answer that it is not audio."""
+        try:
+            return decode(file.file)
+        except UnreadableAudioError as err:
+            raise HTTPException(400, str(err)) from err
 
     @app.get("/health")
     def health() -> dict[str, str]:
@@ -74,10 +85,7 @@ def create_app(settings: Settings, transcriber: Transcriber) -> FastAPI:
         ignored, since only one model is loaded.
         """
         started = time.perf_counter()
-        try:
-            samples = decode(file.file)
-        except UnreadableAudioError as err:
-            raise HTTPException(400, str(err)) from err
+        samples = read_audio(file)
         transcript = transcriber.transcribe(samples, language, style)
         log.info(
             "transcribed %.1f s of audio in %.2f s",
@@ -87,5 +95,16 @@ def create_app(settings: Settings, transcriber: Transcriber) -> FastAPI:
         if response_format == "text":
             return PlainTextResponse(transcript.text)
         return {"text": transcript.text, "truncated": transcript.truncated}
+
+    @app.post("/v1/audio/turns", dependencies=[Depends(require_key), Depends(limit_upload)])
+    def turns(file: Annotated[UploadFile, File()]) -> dict[str, object]:
+        """Tell whether the speaker in one audio file is done talking.
+
+        This is this service's own addition to the OpenAI API.
+        """
+        if turn_detector is None:
+            raise HTTPException(501, "no turn model is configured")
+        turn = turn_detector.judge(read_audio(file))
+        return {"ended": turn.ended, "probability": turn.probability}
 
     return app
