@@ -1,0 +1,34 @@
+# yap-man Makefile.
+#
+# Every binary is static (CGO_ENABLED=0), so one file runs on any Linux distro
+# with the same processor type. Do not add a dependency that needs cgo.
+
+export CGO_ENABLED := 0
+
+VERSION ?= dev
+LDFLAGS := -s -w -X github.com/BenjaminBenetti/yap-man/internal/version.Version=$(VERSION)
+DIST    ?= dist
+ARCHES  := amd64 arm64
+
+.PHONY: build test lint check-static
+
+## build: one static binary per processor type, in dist/.
+build:
+	@for arch in $(ARCHES); do \
+		GOOS=linux GOARCH=$$arch go build -trimpath -ldflags '$(LDFLAGS)' \
+			-o $(DIST)/yap-man-linux-$$arch ./cmd/yap-man || exit 1; \
+	done
+
+## test: lint, then the unit tests.
+test: lint
+	go test ./...
+
+lint:
+	golangci-lint run ./...
+
+## check-static: fail if a built binary depends on the system's libraries.
+check-static:
+	@for arch in $(ARCHES); do \
+		file $(DIST)/yap-man-linux-$$arch | grep -q 'statically linked' \
+			|| { echo "yap-man-linux-$$arch is not static"; exit 1; }; \
+	done; echo "all binaries are static"
