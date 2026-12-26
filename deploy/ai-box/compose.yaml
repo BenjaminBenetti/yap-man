@@ -1,0 +1,19 @@
+# Speech-to-text on the AI machine, next to its LLM server.
+# Expects models/ and speech.env (SPEECH_API_KEY=...) beside this file.
+name: yap-man
+services:
+  speech:
+    image: yap-man-speech
+    restart: unless-stopped
+    ports: ["8090:8090"]
+    devices: ["/dev/dri:/dev/dri"]
+    env_file: speech.env
+    environment:
+      SPEECH_MODEL_PATH: /models/cohere-transcribe-2.0-Q8_0.gguf
+      SPEECH_MODEL_NAME: cohere-transcribe-2.0
+      SPEECH_BACKEND: vulkan
+    volumes: ["./models:/models:ro"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]

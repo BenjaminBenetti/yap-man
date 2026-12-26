@@ -11,6 +11,17 @@ desktop (yap-man) ──audio──► server: speech to text → cleanup
                   ◄──text───
 ```
 
+## Parts
+
+- `cmd/yap-man`: the desktop app.
+- `cmd/yap-server`: receives recordings and returns text. Runs in a container
+  and needs two addresses: a transcription API and a chat API, both
+  OpenAI-compatible. Copy `server.env.example` to `server.env`, fill it in and
+  run `docker compose up --build`.
+- `speech/`: a transcription API for speech models that have none, running them
+  with transcribe.cpp on the GPU.
+- `deploy/ai-box/`: runs `speech/` on a machine with a GPU.
+
 ## Development
 
 Open the repo in its dev container, which has all the tools.
