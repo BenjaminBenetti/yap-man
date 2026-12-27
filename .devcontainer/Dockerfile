@@ -22,7 +22,7 @@ RUN dnf -y install --setopt=install_weak_deps=False \
         # Sound: a virtual microphone, and tools to make and inspect clips
         ffmpeg-free \
         pipewire \
-        pipewire-pulseaudio \
+        pulseaudio \
         pulseaudio-utils \
         wireplumber \
         # The test desktop: GNOME, stand-ins for system services, and its page.

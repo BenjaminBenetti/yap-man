@@ -35,16 +35,18 @@ wait_for() {
   return 1
 }
 
-# start_sound provides the microphone that the page feeds.
+# start_sound provides the microphone that the page feeds. PipeWire is for the
+# picture. The sound goes through PulseAudio, because fleet installs that, which
+# removes PipeWire's version of it.
 start_sound() {
   pipewire &
   wireplumber &
-  pipewire-pulse &
-  wait_for pactl info
-  pactl load-module module-null-sink sink_name=browser sink_properties=device.description=Browser
-  pactl load-module module-remap-source master=browser.monitor source_name=browser_microphone \
-    source_properties=device.description=Browser
-  pactl set-default-source browser_microphone
+  mkdir -p "$XDG_RUNTIME_DIR/pulse"
+  pulseaudio -n --daemonize=no --exit-idle-time=-1 --use-pid-file=no \
+    -L "module-native-protocol-unix socket=$XDG_RUNTIME_DIR/pulse/native" \
+    -L "module-null-sink sink_name=browser sink_properties=device.description=Browser" \
+    -L "module-remap-source master=browser.monitor source_name=browser_microphone source_properties=device.description=Browser" &
+  wait_for pactl set-default-source browser_microphone
 }
 
 # configure makes the desktop comfortable to test in, and installs yap-man.
