@@ -47,6 +47,10 @@ type Server interface {
 	// Prepare says that someone starts to talk, and wants text in this style. It
 	// returns at once.
 	Prepare(style wording.Style)
+	// PrepareEdit is Prepare for someone who is going to change a text.
+	PrepareEdit()
+	// Edit returns text with the change made that someone asked for.
+	Edit(ctx context.Context, text, change string) (string, error)
 	Dictate(ctx context.Context, pcm []byte, style wording.Style) (string, error)
 	TurnEnded(ctx context.Context, pcm []byte) (bool, error)
 	// Draft quickly returns the text in pcm as recognized.
@@ -93,6 +97,8 @@ type session struct {
 	unsure bool
 	// ready hands over the text of sent, which is held back for now.
 	ready func()
+	// original is the text to change; nil unless that is the mode.
+	original *original
 }
 
 // job is one recording for the server to turn into text.
@@ -105,6 +111,8 @@ type job struct {
 	said   *utterance
 	// due is when its text can be handed over; zero if that is at once.
 	due time.Time
+	// original is the text that this says how to change, if it does.
+	original *original
 }
 
 // New returns an Engine.
@@ -152,6 +160,10 @@ func (e *Engine) carryOut(ctx context.Context, command Command) {
 		if e.session == nil {
 			e.start(ctx, command)
 		}
+	case "text":
+		if e.session != nil && e.session.original != nil {
+			e.session.original.set(command.Text)
+		}
 	case "stop":
 		if e.session != nil {
 			e.stopSoon(ctx, e.session)
@@ -175,10 +187,16 @@ func (e *Engine) carryOut(ctx context.Context, command Command) {
 
 // start opens the microphone.
 func (e *Engine) start(ctx context.Context, command Command) {
-	e.server.Prepare(command.Style)
 	recording, stop := context.WithCancel(ctx)
 	current := &session{mode: command.Mode, style: command.Style, stop: stop}
-	if command.Mode == HandsFree {
+	if command.Mode == Edit {
+		current.style = wording.AsSaid
+		current.original = newOriginal()
+		e.server.PrepareEdit()
+	} else {
+		e.server.Prepare(command.Style)
+	}
+	if command.Mode.hasTurns() {
 		current.turns = turn.NewSegmenter(turn.DefaultTiming)
 	} else {
 		current.said = e.open()
@@ -208,7 +226,7 @@ func (e *Engine) hear(ctx context.Context, from *session, pcm []byte) {
 	if from != e.session {
 		return
 	}
-	if from.mode == HandsFree {
+	if from.mode.hasTurns() {
 		e.hearTurn(ctx, from, pcm)
 	} else {
 		from.pcm = append(from.pcm, pcm...)
@@ -225,7 +243,7 @@ func (e *Engine) hear(ctx context.Context, from *session, pcm []byte) {
 	}
 }
 
-// hearTurn takes in one piece of audio in hands-free mode.
+// hearTurn takes in one piece of audio in a mode that has turns.
 func (e *Engine) hearTurn(ctx context.Context, from *session, pcm []byte) {
 	switch from.turns.Feed(pcm) {
 	case turn.Started:
@@ -353,8 +371,8 @@ func (e *Engine) finishTurn(from *session) {
 		e.goOn(from)
 	}
 	from.talking = false
-	sent := &job{style: from.style, submit: true, said: from.said}
-	if sent.style == wording.AsSaid {
+	sent := &job{style: from.style, submit: from.mode == HandsFree, said: from.said, original: from.original}
+	if from.mode == HandsFree && sent.style == wording.AsSaid {
 		sent.due = time.Now().Add(patience - from.turns.Quiet())
 	}
 	sent.pcm = from.turns.Finish()
@@ -366,7 +384,7 @@ func (e *Engine) finishTurn(from *session) {
 
 // stopSoon ends a recording; in hold mode, once the last word is over.
 func (e *Engine) stopSoon(ctx context.Context, from *session) {
-	if from.mode == HandsFree {
+	if from.mode.hasTurns() {
 		if from.talking {
 			e.finishTurn(from)
 		}
@@ -415,7 +433,7 @@ func (e *Engine) microphoneFailed(from *session, err error) {
 		return
 	}
 	e.emitter.Emit(Event{Event: "error", Message: err.Error()})
-	if from.mode == HandsFree {
+	if from.mode.hasTurns() {
 		if from.talking {
 			e.finishTurn(from)
 		}
@@ -437,7 +455,7 @@ func (e *Engine) submit(next *job) bool {
 		e.pending++
 		next.said.final = true
 		e.showDraft(next.said)
-		if next.style != wording.AsSaid {
+		if next.style != wording.AsSaid || next.original != nil {
 			// Rewriting takes a while: show all of the words meanwhile.
 			e.ask(next.ctx, next.said, next.said.draft.Last(next.pcm))
 		}
@@ -460,7 +478,7 @@ func (e *Engine) work(ctx context.Context) {
 		case next := <-e.jobs:
 			text, err := "", next.ctx.Err()
 			if err == nil {
-				text, err = e.server.Dictate(next.ctx, next.pcm, next.style)
+				text, err = e.carry(next)
 			}
 			e.send(ctx, func() {
 				if !e.holdBack(ctx, next, text, err) {
@@ -469,6 +487,20 @@ func (e *Engine) work(ctx context.Context) {
 			})
 		}
 	}
+}
+
+// carry has the server do one job, and returns the text that comes of it: what
+// was said, or the text that was to be changed that way.
+func (e *Engine) carry(next *job) (string, error) {
+	said, err := e.server.Dictate(next.ctx, next.pcm, next.style)
+	if err != nil || said == "" || next.original == nil {
+		return said, err
+	}
+	text, err := next.original.wait(next.ctx)
+	if err != nil {
+		return "", err
+	}
+	return e.server.Edit(next.ctx, text, said)
 }
 
 // holdBack keeps a text while more may still become a part of it, and reports
@@ -482,7 +514,8 @@ func (e *Engine) holdBack(ctx context.Context, done *job, text string, err error
 		return false
 	}
 	wait := time.Until(done.due)
-	if !from.unsure && wait <= 0 || done.style == wording.AsSaid && spoken.IsStop(text) {
+	isUrgent := done.original == nil && done.style == wording.AsSaid && spoken.IsStop(text)
+	if !from.unsure && wait <= 0 || isUrgent {
 		return false
 	}
 	from.ready = func() { e.finished(done, text, nil) }
@@ -526,11 +559,26 @@ func (e *Engine) finished(done *job, text string, err error) {
 	case done.ctx.Err() != nil:
 	case err != nil:
 		e.emitter.Emit(Event{Event: "error", Message: err.Error()})
+		e.endEdit(done)
+	case text != "" && done.original != nil:
+		done.said.gone = true
+		e.emitter.Emit(Event{Event: "edited", ID: done.said.id, Text: text})
+		e.endEdit(done)
 	case text != "":
 		done.said.gone = true
 		e.emitter.Emit(Event{Event: "text", ID: done.said.id, Text: text, Submit: done.submit})
 	}
 	e.drop(done.said)
+}
+
+// endEdit ends the recording that a job came from, if it was only for that one.
+func (e *Engine) endEdit(done *job) {
+	from := e.session
+	if from == nil || from.original == nil || from.original != done.original {
+		return
+	}
+	e.end()
+	e.drop(from.said)
 }
 
 // show reports the state if it changed.

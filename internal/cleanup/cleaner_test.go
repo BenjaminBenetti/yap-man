@@ -1,52 +1,53 @@
 package cleanup
 
 import (
-	"encoding/json"
+	"context"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"github.com/BenjaminBenetti/yap-man/internal/openai"
+	"github.com/BenjaminBenetti/yap-man/internal/chat"
 	"github.com/BenjaminBenetti/yap-man/internal/wording"
 )
+
+// fakeModel gives a fixed reply, and keeps each chat that it was asked.
+type fakeModel struct {
+	reply string
+	err   error
+	asked [][]chat.Message
+}
+
+// Ask returns the reply.
+func (f *fakeModel) Ask(_ context.Context, messages []chat.Message, _ chat.Limits) (string, error) {
+	f.asked = append(f.asked, messages)
+	return f.reply, f.err
+}
 
 // TestClean checks what is accepted as cleaned text, and that the dictation is
 // sent as the user's message, apart from the instructions.
 func TestClean(t *testing.T) {
 	const said = "um so can you uh delete the the old backups"
+	broken := errors.New("broken")
 	tests := []struct {
-		name, reply, finish string
-		want                string
-		wantErr             error
+		name, reply  string
+		want         string
+		err, wantErr error
 	}{
-		{name: "cleaned", reply: " So can you delete the old backups? ", finish: "stop", want: "So can you delete the old backups?"},
-		{name: "empty", reply: " ", finish: "stop", wantErr: ErrUnusable},
-		{name: "cut short", reply: "So can you", finish: "length", wantErr: ErrUnusable},
-		{name: "answered instead", reply: strings.Repeat("Sure, here is how. ", 20), finish: "stop", wantErr: ErrUnusable},
+		{name: "cleaned", reply: "So can you delete the old backups?", want: "So can you delete the old backups?"},
+		{name: "empty", reply: "", wantErr: ErrUnusable},
+		{name: "cut short", err: chat.ErrCutOff, wantErr: ErrUnusable},
+		{name: "answered instead", reply: strings.Repeat("Sure, here is how. ", 20), wantErr: ErrUnusable},
+		{name: "broken", err: broken, wantErr: broken},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				var req chatRequest
-				if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-					t.Error(err)
-				}
-				if last := req.Messages[len(req.Messages)-1]; last != (message{Role: "user", Content: marked(said)}) {
-					t.Errorf("messages = %+v", req.Messages)
-				}
-				if req.Model != "m" || req.Reasoning != "none" {
-					t.Errorf("model %q, reasoning %q", req.Model, req.Reasoning)
-				}
-				_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{
-					"message": message{Role: "assistant", Content: tt.reply}, "finish_reason": tt.finish,
-				}}})
-			}))
-			defer api.Close()
-			got, err := NewCleaner(openai.NewClient(api.URL, "", api.Client()), "m", "none").Clean(t.Context(), said, wording.Tidy)
+			model := &fakeModel{reply: tt.reply, err: tt.err}
+			got, err := NewCleaner(model).Clean(t.Context(), said, wording.Tidy)
 			if got != tt.want || !errors.Is(err, tt.wantErr) {
 				t.Errorf("got %q, %v; want %q, %v", got, err, tt.want, tt.wantErr)
+			}
+			if asked := model.asked[0]; asked[len(asked)-1] != chat.User(marked(said)) {
+				t.Errorf("messages = %+v", asked)
 			}
 		})
 	}
@@ -55,57 +56,39 @@ func TestClean(t *testing.T) {
 // TestStyles checks that each style has instructions of its own, and that a
 // style without any is not sent.
 func TestStyles(t *testing.T) {
-	var asked []string
-	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var req chatRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			t.Error(err)
-		}
-		asked = append(asked, req.Messages[0].Content)
-		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"Hi."},"finish_reason":"stop"}]}`))
-	}))
-	defer api.Close()
-	cleaner := NewCleaner(openai.NewClient(api.URL, "", api.Client()), "m", "none")
+	model := &fakeModel{reply: "Hi."}
+	cleaner := NewCleaner(model)
 	for _, style := range []wording.Style{wording.Tidy, wording.Convey} {
 		if got, err := cleaner.Clean(t.Context(), "um hi", style); got != "Hi." || err != nil {
 			t.Errorf("%s: %q, %v", style, got, err)
 		}
 	}
-	if len(asked) != 2 || asked[0] == "" || asked[1] == "" || asked[0] == asked[1] {
-		t.Errorf("instructions = %q", asked)
+	if first, second := model.asked[0][0], model.asked[1][0]; first.Content == "" || second.Content == "" || first == second {
+		t.Errorf("instructions = %q, %q", first, second)
 	}
-	if _, err := cleaner.Clean(t.Context(), "um hi", wording.AsSaid); err == nil || len(asked) != 2 {
-		t.Errorf("as said: error %v after %d requests", err, len(asked))
+	if _, err := cleaner.Clean(t.Context(), "um hi", wording.AsSaid); err == nil || len(model.asked) != 2 {
+		t.Errorf("as said: error %v after %d requests", err, len(model.asked))
 	}
 }
 
 // TestExamples shows the model how it is done in each style, and sets the
 // dictation apart in the same way.
 func TestExamples(t *testing.T) {
-	var chat []message
-	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var req chatRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			t.Error(err)
-		}
-		chat = req.Messages
-		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"Hi."},"finish_reason":"stop"}]}`))
-	}))
-	defer api.Close()
-	cleaner := NewCleaner(openai.NewClient(api.URL, "", api.Client()), "m", "")
 	for style := range instructions {
-		if _, err := cleaner.Clean(t.Context(), "um hi", style); err != nil {
+		model := &fakeModel{reply: "Hi."}
+		if _, err := NewCleaner(model).Clean(t.Context(), "um hi", style); err != nil {
 			t.Fatal(err)
 		}
-		if want := 2 + 2*len(examples[style]); len(chat) != want || want < 6 {
-			t.Fatalf("%s: %d messages", style, len(chat))
+		asked := model.asked[0]
+		if want := 2 + 2*len(examples[style]); len(asked) != want || want < 6 {
+			t.Fatalf("%s: %d messages", style, len(asked))
 		}
-		for i, turn := range chat[1:] {
+		for i, turn := range asked[1:] {
 			if role := []string{"user", "assistant"}[i%2]; turn.Role != role || strings.Contains(turn.Content, "<dictation>") != (role == "user") {
 				t.Errorf("%s: message %d is %+v", style, i, turn)
 			}
 		}
-		if last := chat[len(chat)-1].Content; !strings.Contains(last, "\num hi\n") {
+		if last := asked[len(asked)-1].Content; !strings.Contains(last, "\num hi\n") {
 			t.Errorf("%s: it ends with %q", style, last)
 		}
 	}

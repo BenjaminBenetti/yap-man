@@ -32,6 +32,6 @@ export class VirtualKeyboard {
      * @param {Clutter.KeyState} state - pressed or released
      */
     _notify(keyval, state) {
-        this._device.notify_keyval(GLib.get_monotonic_time(), keyval, state);
+        this._device?.notify_keyval(GLib.get_monotonic_time(), keyval, state);
     }
 }

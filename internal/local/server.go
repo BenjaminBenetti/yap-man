@@ -11,8 +11,10 @@ import (
 	"time"
 
 	"github.com/BenjaminBenetti/yap-man/internal/audio"
+	"github.com/BenjaminBenetti/yap-man/internal/chat"
 	"github.com/BenjaminBenetti/yap-man/internal/cleanup"
 	"github.com/BenjaminBenetti/yap-man/internal/dictation"
+	"github.com/BenjaminBenetti/yap-man/internal/edit"
 	"github.com/BenjaminBenetti/yap-man/internal/openai"
 	"github.com/BenjaminBenetti/yap-man/internal/speech"
 	"github.com/BenjaminBenetti/yap-man/internal/wording"
@@ -36,6 +38,7 @@ type Server struct {
 	cleanup   *onDemand
 	turns     *turns
 	dictation *dictation.Service
+	editor    *edit.Editor
 	// style is the last one that was asked for, to get the cleanup ready for it.
 	style atomic.Value
 }
@@ -58,6 +61,7 @@ func NewServer(home Home, device string, idle time.Duration, log *slog.Logger) *
 		return start(cleanupArgs(home), s.warmCleanup)
 	}, idle)
 	s.dictation = dictation.NewService(transcriber(clientFor(s.speech)), cleaner(clientFor(s.cleanup)), log)
+	s.editor = edit.NewEditor(writer(clientFor(s.cleanup)))
 	return s
 }
 
@@ -90,9 +94,14 @@ func transcriber(api *openai.Client) dictation.Transcriber {
 	return speech.InParts(speech.NewTranscriber(api, anyModel, ""), longestPart)
 }
 
+// writer returns the language model.
+func writer(api *openai.Client) *chat.Model {
+	return chat.NewModel(api, anyModel, "")
+}
+
 // cleaner returns what cleans up text.
 func cleaner(api *openai.Client) *cleanup.Cleaner {
-	return cleanup.NewCleaner(api, anyModel, "")
+	return cleanup.NewCleaner(writer(api))
 }
 
 // warmSpeech has the model hear a second of silence, because the first time
@@ -119,6 +128,19 @@ func (s *Server) Prepare(style wording.Style) {
 		s.style.Store(style)
 		s.cleanup.Wake()
 	}
+}
+
+// PrepareEdit gets the models ready to change a text, while the user is still
+// saying how.
+func (s *Server) PrepareEdit() {
+	s.speech.Wake()
+	s.cleanup.Wake()
+}
+
+// Edit returns text with a change made that someone said.
+func (s *Server) Edit(ctx context.Context, text, change string) (string, error) {
+	edited, err := s.editor.Edit(ctx, text, change)
+	return edited, plain(err)
 }
 
 // Dictate returns the text spoken in pcm, in the given style.

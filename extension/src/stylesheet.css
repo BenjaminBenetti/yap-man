@@ -49,6 +49,11 @@
 .yap-man-light .yap-man-hint { color: rgba(20, 20, 28, 0.7); }
 .yap-man-light .yap-man-control-tool { color: rgba(20, 20, 28, 0.8); }
 .yap-man-light .yap-man-control-error { color: #c4262b; }
+.yap-man-flying {
+    color: -st-accent-color;
+    font-weight: 600;
+    text-shadow: 0 0 6px rgba(255, 255, 255, 0.95);
+}
 .yap-man-ripple {
     border: 3px solid rgba(255, 194, 26, 0.95);
     border-radius: 99px;

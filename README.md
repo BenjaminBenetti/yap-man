@@ -12,6 +12,10 @@ your own server, or on the computer that you talk to.
   the text is typed and Enter is pressed. If you go on before the text is there,
   it all becomes one text; a noise does not count. Turning it off drops what you
   said last, if that is not typed yet.
+- **Super+X** changes the text that is in a text box already. Its words fly into
+  the bubble; say what should change, such as "make it friendlier" or "add a
+  paragraph about the budget", and the new text takes their place. See
+  [below](#editing).
 - **The words show up as you say them**, in a bubble at the bottom of the screen
   and, in most apps, at the text cursor too. A small block moves with your voice.
   Once you are done it becomes a spinner, until the tidied text takes their place.
@@ -60,6 +64,25 @@ desktop (yap-man) ──audio──► server: speech to text → cleanup
 
 The settings are also the place to change how many spaces it takes until it
 listens.
+
+## Editing
+
+Click into a text box, press **Super+X** and say what to change. Works in most apps,
+such as Slack, mail and anything on a web page.
+
+- **Super+X once more**, before the new text is there, cancels it.
+- **Ctrl+Z** in the app brings the old text back.
+- The text stays in the box until there is a new one. If it is another one by then,
+  or you are in another window, nothing is replaced: the new text is copied, to
+  paste it yourself.
+- What you had copied before is still copied afterwards.
+- It changes plain text: bold words, links and mentions lose what makes them special.
+- It does not work in terminals, where the keys for it mean something else, nor with
+  more than 8000 characters.
+
+It selects all of the text and copies it, as Ctrl+A and Ctrl+C do. The language model
+gets that and your words. It may think about them first, but only what it marks as the
+new text goes into the box; if it marks none, nothing changes.
 
 ## Local AI
 
@@ -197,6 +220,12 @@ The tests with the real models of Local AI are skipped unless they can find them
 ```
 YAP_SMART_TURN=<folder> go test ./internal/smartturn
 YAP_LOCAL=~/.local/share/yap-man/local YAP_LOCAL_CLIPS=<folder> go test ./internal/local
+```
+
+This one has a language model make changes to texts, to see how good it is at that:
+
+```
+YAP_EDIT_URL=http://ai-machine:8080/v1 YAP_EDIT_KEY=... YAP_EDIT_MODEL=... go test -v ./internal/edit
 ```
 
 The desktop app must stay a single static file that runs on any distro, so

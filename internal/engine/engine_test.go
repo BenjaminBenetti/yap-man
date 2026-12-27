@@ -64,6 +64,8 @@ type fakeServer struct {
 	says     string
 	judgings int
 	drafts   int
+	// edits is how many texts were changed.
+	edits int
 	// prepared has the style of each recording that was announced.
 	prepared []wording.Style
 	release  chan struct{}
@@ -76,6 +78,17 @@ func (s *fakeServer) Prepare(style wording.Style) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.prepared = append(s.prepared, style)
+}
+
+// PrepareEdit notes it like a style.
+func (s *fakeServer) PrepareEdit() { s.Prepare("edit") }
+
+// Edit puts the text and the change together.
+func (s *fakeServer) Edit(_ context.Context, text, change string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.edits++
+	return text + "|" + change, nil
 }
 
 // Dictate returns "text 1", "text 2" and so on.

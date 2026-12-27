@@ -7,6 +7,7 @@ import {ProgramProcess, yapMan} from './engine/programProcess.js';
  *                            └► giveUpHold
  *   hands-free:  toggleHandsFree ─► listening ─► onText, onText... ─► toggleHandsFree,
  *                which drops what has not become a text yet
+ *   edit:        startEdit, setOriginal ─► listening ─► onEdited, or onEditFailed
  */
 export class Dictation {
     /**
@@ -16,20 +17,25 @@ export class Dictation {
      * @param {Function} options.onDraft - called with the number of something that is being
      *     said, the words so far, and whether nothing more will be said
      * @param {Function} options.onDraftEnd - called with that number when its draft is done with
+     * @param {Function} options.onEdited - called with the text of an edit
+     * @param {Function} options.onEditFailed - called when an edit has ended without one
      * @param {Function} options.onLevel - called with how loud it is, from 0 to 1
      * @param {Function} options.onState - called with the state and whether hands-free is on
      * @param {Function} options.onError - called with a message for the user
      */
-    constructor({getWording, onText, onDraft, onDraftEnd, onLevel, onState, onError}) {
+    constructor({getWording, onText, onDraft, onDraftEnd, onEdited, onEditFailed, onLevel, onState, onError}) {
         this._getWording = getWording;
         this._onText = onText;
         this._onDraft = onDraft;
         this._onDraftEnd = onDraftEnd;
+        this._onEdited = onEdited;
+        this._onEditFailed = onEditFailed;
         this._onLevel = onLevel;
         this._onState = onState;
         this._onError = onError;
         this._state = 'idle';
         this._handsFree = false;
+        this._isEditing = false;
         this._isPrepared = false;
         this._heldBack = [];
         this._isCancelling = false;
@@ -38,11 +44,26 @@ export class Dictation {
     }
 
     /**
+     * @returns {boolean} whether it listens without a key being held
+     */
+    get isHandsFree() {
+        return this._handsFree;
+    }
+
+    /**
+     * @returns {boolean} whether the text of a hold is on its way
+     */
+    get isFinishing() {
+        return this._state === 'working' && !this._handsFree && !this._isEditing && !this._isCancelling;
+    }
+
+    /**
      * Starts listening ahead of startHold, so that the first word is not missed.
-     * Nothing shows yet. Does nothing in hands-free mode, which already listens.
+     * Nothing shows yet. Does nothing in hands-free mode, which already listens, or
+     * during an edit.
      */
     prepareHold() {
-        if (this._handsFree)
+        if (this._handsFree || this._isEditing)
             return;
         this._isPrepared = true;
         this._start('hold');
@@ -59,7 +80,7 @@ export class Dictation {
 
     /** Listens until finishHold. */
     startHold() {
-        if (this._handsFree)
+        if (this._handsFree || this._isEditing)
             return;
         if (!this._isPrepared)
             this._start('hold');
@@ -69,13 +90,25 @@ export class Dictation {
 
     /** Stops listening; the text follows. */
     finishHold() {
-        if (!this._handsFree)
+        if (!this._handsFree && !this._isEditing)
             this._engine.send({command: 'stop'});
     }
 
-    /** Turns hands-free mode on or off. */
-    toggleHandsFree() {
-        this.setHandsFree(!this._handsFree);
+    /**
+     * Listens for one thing that is said, which is how to change the text that
+     * setOriginal gives. What was being said before is dropped.
+     */
+    startEdit() {
+        this.cancel();
+        this._isEditing = true;
+        this._start('edit');
+    }
+
+    /**
+     * @param {string} text - the text to change
+     */
+    setOriginal(text) {
+        this._engine.send({command: 'text', text});
     }
 
     /**
@@ -102,6 +135,7 @@ export class Dictation {
         this._isCancelling = this._state !== 'idle';
         this._lastDropped = this._lastId ?? 0;
         this._handsFree = false;
+        this._isEditing = false;
         this._isPrepared = false;
         this._heldBack = [];
     }
@@ -146,10 +180,18 @@ export class Dictation {
             this._heldBack = [];
             this._state = 'idle';
             this._onState('idle', false);
+            this._failEdit();
             break;
         case 'text':
             if (event.id > this._lastDropped)
                 this._onText(event.text, Boolean(event.submit));
+            this._onDraftEnd(event.id);
+            break;
+        case 'edited':
+            if (event.id > this._lastDropped && this._isEditing) {
+                this._isEditing = false;
+                this._onEdited(event.text);
+            }
             this._onDraftEnd(event.id);
             break;
         case 'draft':
@@ -165,8 +207,17 @@ export class Dictation {
             break;
         case 'error':
             this._onError(event.message);
+            this._failEdit();
             break;
         }
+    }
+
+    /** Ends the edit in progress, if there is one. */
+    _failEdit() {
+        if (!this._isEditing)
+            return;
+        this._isEditing = false;
+        this._onEditFailed();
     }
 
     /**

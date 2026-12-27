@@ -19,12 +19,14 @@ type Dictator interface {
 	Dictate(ctx context.Context, pcm []byte, style wording.Style) (string, error)
 	TurnEnded(ctx context.Context, pcm []byte) (bool, error)
 	Draft(ctx context.Context, pcm []byte) (string, error)
+	Edit(ctx context.Context, text, change string) (string, error)
 }
 
 // Local is a Dictator that takes a while to get ready, and memory while it is.
 type Local interface {
 	Dictator
 	Prepare(style wording.Style)
+	PrepareEdit()
 	// IsLoaded reports whether it takes up memory.
 	IsLoaded() bool
 	// Rest gives back the memory that is not in use.
@@ -50,9 +52,19 @@ func New(pick func() Dictator) *Router {
 
 // Prepare says that someone starts to talk.
 func (r *Router) Prepare(style wording.Style) {
+	r.prepare(func(here Local) { here.Prepare(style) })
+}
+
+// PrepareEdit says that someone starts to talk about how to change a text.
+func (r *Router) PrepareEdit() {
+	r.prepare(Local.PrepareEdit)
+}
+
+// prepare calls get with the place that is used now, if that has to get ready.
+func (r *Router) prepare(get func(here Local)) {
 	place := r.pick()
 	if here, ok := place.(Local); ok {
-		here.Prepare(style)
+		get(here)
 	}
 	r.follow(place)
 }
@@ -74,6 +86,13 @@ func (r *Router) Draft(ctx context.Context, pcm []byte) (string, error) {
 	place := r.pick()
 	defer r.follow(place)
 	return place.Draft(ctx, pcm)
+}
+
+// Edit returns text with a change made that someone said.
+func (r *Router) Edit(ctx context.Context, text, change string) (string, error) {
+	place := r.pick()
+	defer r.follow(place)
+	return place.Edit(ctx, text, change)
 }
 
 // follow has a place give back its memory once the settings name another one:

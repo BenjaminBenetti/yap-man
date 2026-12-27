@@ -20,7 +20,7 @@ func to(url string) func() (Connection, error) {
 func TestClient(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		if r.Header.Get("Authorization") != "Bearer k" || strings.HasPrefix(string(body), "RIFF") != (r.Method == http.MethodPost) {
+		if r.Header.Get("Authorization") != "Bearer k" || strings.HasPrefix(string(body), "RIFF") != (r.Header.Get("Content-Type") == "audio/wav") {
 			t.Errorf("%s: key %q, body %.4q", r.URL, r.Header.Get("Authorization"), body)
 		}
 		switch r.URL.String() {
@@ -34,6 +34,11 @@ func TestClient(t *testing.T) {
 			_, _ = io.WriteString(w, `{"text":"um h"}`)
 		case "/v1/turns":
 			_, _ = io.WriteString(w, `{"ended":true}`)
+		case "/v1/edits":
+			if string(body) != `{"change":"make it b","text":"a"}` {
+				t.Errorf("edit: %s", body)
+			}
+			_, _ = io.WriteString(w, `{"text":"b"}`)
 		}
 	}))
 	defer server.Close()
@@ -51,6 +56,9 @@ func TestClient(t *testing.T) {
 	}
 	if ended, err := client.TurnEnded(t.Context(), nil); !ended || err != nil {
 		t.Errorf("turn: %v, %v", ended, err)
+	}
+	if got, err := client.Edit(t.Context(), "a", "make it b"); got != "b" || err != nil {
+		t.Errorf("edit: %q, %v", got, err)
 	}
 }
 
@@ -86,5 +94,14 @@ func TestCheckOtherServer(t *testing.T) {
 			t.Errorf("%s: %v", page, err)
 		}
 		server.Close()
+	}
+}
+
+// TestEditOldServer checks what is said about a server from before there were edits.
+func TestEditOldServer(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	defer server.Close()
+	if _, err := New(to(server.URL), server.Client()).Edit(t.Context(), "a", "b"); !errors.Is(err, errTooOld) {
+		t.Errorf("got %v", err)
 	}
 }

@@ -22,6 +22,9 @@ const maxReplyBytes = 8 << 20
 // errNotOurs means that the address is that of something else.
 var errNotOurs = errors.New("what answers at this address is not a yap-man server")
 
+// errTooOld means that the server does not know a request.
+var errTooOld = errors.New("the yap-man server cannot do this yet; it needs an update")
+
 // Connection is a yap-server and what gets a client in.
 type Connection struct {
 	// URL is the address of the server, such as http://localhost:8091.
@@ -47,7 +50,7 @@ func (c *Client) Check(ctx context.Context) error {
 	var reply struct {
 		Status string `json:"status"`
 	}
-	err := c.send(ctx, http.MethodGet, "/v1/status", nil, &reply)
+	err := c.send(ctx, http.MethodGet, "/v1/status", content{}, &reply)
 	if err == nil && reply.Status != "ok" {
 		return errNotOurs
 	}
@@ -81,24 +84,47 @@ func (c *Client) TurnEnded(ctx context.Context, pcm []byte) (bool, error) {
 	return reply.Ended, err
 }
 
-// post sends pcm as a WAV file and decodes the reply into out.
-func (c *Client) post(ctx context.Context, path string, pcm []byte, out any) error {
-	return c.send(ctx, http.MethodPost, path, audio.WAV(pcm), out)
+// Edit returns text with a change made that someone said.
+func (c *Client) Edit(ctx context.Context, text, change string) (string, error) {
+	body, err := json.Marshal(map[string]string{"text": text, "change": change})
+	if err != nil {
+		return "", err
+	}
+	var reply struct {
+		Text string `json:"text"`
+	}
+	err = c.send(ctx, http.MethodPost, "/v1/edits", content{kind: "application/json", data: body}, &reply)
+	if errors.Is(err, errNotOurs) {
+		// It has just turned speech into text, so it is one.
+		err = errTooOld
+	}
+	return reply.Text, err
 }
 
-// send sends a request, with a WAV file if there is one, and decodes the reply
-// into out. Its errors are worded for the person dictating.
-func (c *Client) send(ctx context.Context, method, path string, wav []byte, out any) error {
+// post sends pcm as a WAV file and decodes the reply into out.
+func (c *Client) post(ctx context.Context, path string, pcm []byte, out any) error {
+	return c.send(ctx, http.MethodPost, path, content{kind: "audio/wav", data: audio.WAV(pcm)}, out)
+}
+
+// content is what is sent with a request, if anything.
+type content struct {
+	kind string
+	data []byte
+}
+
+// send sends a request and decodes the reply into out. Its errors are worded for
+// the person dictating.
+func (c *Client) send(ctx context.Context, method, path string, with content, out any) error {
 	server, err := c.connect()
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(server.URL, "/")+path, bytes.NewReader(wav))
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(server.URL, "/")+path, bytes.NewReader(with.data))
 	if err != nil {
 		return err
 	}
-	if wav != nil {
-		req.Header.Set("Content-Type", "audio/wav")
+	if with.kind != "" {
+		req.Header.Set("Content-Type", with.kind)
 	}
 	req.Header.Set("Authorization", "Bearer "+server.Key)
 	resp, err := c.http.Do(req)

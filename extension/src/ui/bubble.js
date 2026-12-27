@@ -1,6 +1,5 @@
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
-import Mtk from 'gi://Mtk';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
 
@@ -9,6 +8,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {allWindows} from '../glass/backdrop.js';
 import {Glass} from '../glass/glass.js';
 import {monitorInUse} from './monitorInUse.js';
+import {onStage} from './onStage.js';
 
 // How far from the bottom of the monitor.
 const MARGIN = 48;
@@ -69,12 +69,13 @@ class YapManBubble extends St.BoxLayout {
      * @param {string} sign - the block or the spinner
      * @param {string} state - listening or working
      * @param {object|null} cursor - where the text cursor is: x, y, width and height
+     * @param {string} [hint] - what to say while there is no text, instead of what it usually says
      */
-    showDraft(text, sign, state, cursor) {
+    showDraft(text, sign, state, cursor, hint = HINTS[state]) {
         const letters = [...text];
         const end = letters.length > LONGEST ? `…${letters.slice(-LONGEST).join('')}` : text;
         this._words.style_class = end ? null : 'yap-man-hint';
-        this._say(end || HINTS[state]);
+        this._say(end || hint);
         this._sign.style_class = `yap-man-sign yap-man-${state}`;
         this._sign.text = sign;
         this._appear();
@@ -82,7 +83,7 @@ class YapManBubble extends St.BoxLayout {
         const [, width] = this.get_preferred_width(-1);
         const [, height] = this.get_preferred_height(width);
         const bottom = area.y + area.height - height - MARGIN;
-        const line = cursor ? this._onStage(cursor) : null;
+        const line = cursor ? onStage(cursor) : null;
         const gap = line ? line.height * 1.5 : 0;
         const isInTheWay = line && line.y + line.height + gap > bottom && line.y - gap < bottom + height;
         this.set_position(
@@ -134,16 +135,4 @@ class YapManBubble extends St.BoxLayout {
         this.show();
         this.ease({opacity: 255, duration: FADE_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
     }
-
-    /**
-     * @param {object} cursor - where the app says its text cursor is: x, y, width and height
-     * @returns {Mtk.Rectangle} where that is on the stage
-     */
-    _onStage(cursor) {
-        const place = new Mtk.Rectangle({
-            x: cursor.x, y: cursor.y, width: cursor.width, height: cursor.height,
-        });
-        return global.display.focus_window?.protocol_to_stage_rect(place) ?? place;
-    }
-
 });

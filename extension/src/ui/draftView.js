@@ -32,6 +32,7 @@ export class DraftView {
         this._drafts = new Map();
         this._waiting = false;
         this._isPrivate = false;
+        this._question = null;
         this._spinId = 0;
         this._pauseId = 0;
     }
@@ -48,6 +49,24 @@ export class DraftView {
         this._isPrivate = isPrivate;
         this._appText.showDraft('');
         this._render();
+    }
+
+    /**
+     * @param {string|null} question - what the bubble asks for until someone talks. What is
+     *     said is the answer, and not for the focused app; null if that is over
+     */
+    ask(question) {
+        this._question = question;
+        this._appText.showDraft('');
+        this._render();
+    }
+
+    /**
+     * @returns {{x: number, y: number}} the middle of the bubble
+     */
+    get center() {
+        const {x, y, width, height} = this._bubble;
+        return {x: x + width / 2, y: y + height / 2};
     }
 
     /**
@@ -142,14 +161,14 @@ export class DraftView {
      * @param {string} draft - what to show at the text cursor
      */
     _showInApp(draft) {
-        if (!this._isPrivate)
+        if (!this._isPrivate && this._question === null)
             this._appText.showDraft(draft);
     }
 
-    /** Shows that hands-free mode listens, or nothing. */
+    /** Shows the question or that hands-free mode listens, or nothing. */
     _renderWaiting() {
-        if (this._waiting && !this._isPrivate)
-            this._bubble.showDraft('', this._meter.block, 'listening', this._appText.cursor);
+        if (this._question !== null || (this._waiting && !this._isPrivate))
+            this._bubble.showDraft('', this._meter.block, 'listening', this._appText.cursor, this._question ?? undefined);
         else
             this._bubble.dismiss();
     }

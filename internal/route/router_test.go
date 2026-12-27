@@ -22,6 +22,9 @@ func (s *server) Draft(context.Context, []byte) (string, error) { return s.name,
 // TurnEnded is only true for the server.
 func (s *server) TurnEnded(context.Context, []byte) (bool, error) { return s.name == "server", nil }
 
+// Edit returns the name.
+func (s *server) Edit(context.Context, string, string) (string, error) { return s.name, nil }
+
 // models are a server that has to be loaded.
 type models struct {
 	server
@@ -34,6 +37,9 @@ func (m *models) Prepare(style wording.Style) {
 	m.prepared = append(m.prepared, style)
 	m.isLoaded.Store(true)
 }
+
+// PrepareEdit loads them.
+func (m *models) PrepareEdit() { m.isLoaded.Store(true) }
 
 // IsLoaded reports whether they are loaded.
 func (m *models) IsLoaded() bool { return m.isLoaded.Load() }
@@ -65,8 +71,9 @@ func TestRouter(t *testing.T) {
 			text, _ := router.Dictate(t.Context(), nil, wording.Tidy)
 			draft, _ := router.Draft(t.Context(), nil)
 			ended, _ := router.TurnEnded(t.Context(), nil)
-			if text != want.name || draft != want.name || ended != (want.name == "server") {
-				t.Errorf("%s: dictated %s, drafted %s, ended %v", want.name, text, draft, ended)
+			edited, _ := router.Edit(t.Context(), "", "")
+			if text != want.name || draft != want.name || edited != want.name || ended != (want.name == "server") {
+				t.Errorf("%s: dictated %s, drafted %s, edited %s, ended %v", want.name, text, draft, edited, ended)
 			}
 		}
 		for _, here := range []*models{normal, small} {

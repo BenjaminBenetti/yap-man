@@ -10,6 +10,7 @@ import (
 	"math"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/BenjaminBenetti/yap-man/internal/access"
 	"github.com/BenjaminBenetti/yap-man/internal/dictation"
@@ -29,6 +30,14 @@ type TurnJudge interface {
 	TurnEnded(ctx context.Context, wav []byte) (bool, error)
 }
 
+// Editor changes a text the way someone says.
+type Editor interface {
+	Edit(ctx context.Context, text, change string) (string, error)
+}
+
+// maxEditBytes is how long a text to change can be, with the change.
+const maxEditBytes = 128 << 10
+
 // Gate decides whether a request is answered: nil if it is.
 type Gate interface {
 	Check(r *http.Request) *access.Refusal
@@ -45,13 +54,17 @@ type Gate interface {
 //	                     of someone who is still talking
 //	POST /v1/turns       a WAV file in, {"ended": bool} out: whether the
 //	                     speaker is done; 501 if there is no model for it
-func NewHandler(dictator Dictator, judge TurnJudge, gate Gate, maxAudioBytes int64, log *slog.Logger) http.Handler {
+//	POST /v1/edits       {"text": string, "change": string} in, {"text": string}
+//	                     out: the text with the change made, which is as it was
+//	                     said; 501 if editor is nil
+func NewHandler(dictator Dictator, judge TurnJudge, editor Editor, gate Gate, maxAudioBytes int64, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", ok)
 	mux.Handle("GET /v1/status", guard(gate, ok))
 	mux.Handle("POST /v1/dictations", guard(gate, dictate(dictator, maxAudioBytes, log)))
 	mux.Handle("POST /v1/drafts", guard(gate, draft(dictator, maxAudioBytes, log)))
 	mux.Handle("POST /v1/turns", guard(gate, judgeTurn(judge, maxAudioBytes, log)))
+	mux.Handle("POST /v1/edits", guard(gate, change(editor, log)))
 	return mux
 }
 
@@ -133,6 +146,39 @@ func judgeTurn(judge TurnJudge, maxBytes int64, log *slog.Logger) http.HandlerFu
 		default:
 			writeJSON(w, http.StatusOK, map[string]bool{"ended": ended})
 		}
+	}
+}
+
+// change answers with a text that was changed the way someone said.
+func change(editor Editor, log *slog.Logger) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if editor == nil {
+			writeError(w, http.StatusNotImplemented, "the server has no language model that could change a text")
+			return
+		}
+		var asked struct {
+			Text   string `json:"text"`
+			Change string `json:"change"`
+		}
+		err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxEditBytes)).Decode(&asked)
+		var tooLarge *http.MaxBytesError
+		switch {
+		case errors.As(err, &tooLarge):
+			writeError(w, http.StatusRequestEntityTooLarge, "the text is too long")
+			return
+		case err != nil || asked.Text == "" || asked.Change == "":
+			writeError(w, http.StatusBadRequest, "there has to be a text and a change")
+			return
+		}
+		started := time.Now()
+		text, err := editor.Edit(r.Context(), asked.Text, asked.Change)
+		if err != nil {
+			log.Error("editing failed", "error", err)
+			writeError(w, http.StatusBadGateway, "the language model could not change the text")
+			return
+		}
+		log.Info("edit done", "total", time.Since(started), "length", len(asked.Text))
+		writeJSON(w, http.StatusOK, map[string]string{"text": text})
 	}
 }
 

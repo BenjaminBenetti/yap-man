@@ -32,6 +32,10 @@
       <default>['&lt;Shift&gt;&lt;Super&gt;space']</default>
       <summary>Turns computer control on and off</summary>
     </key>
+    <key name="edit-shortcut" type="as">
+      <default>['&lt;Super&gt;x']</default>
+      <summary>Changes the text in the focused text box the way you say</summary>
+    </key>
     <key name="agent-model" type="s">
       <default>''</default>
       <summary>The OpenAI model that controls the computer</summary>

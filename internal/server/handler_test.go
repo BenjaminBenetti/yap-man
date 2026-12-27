@@ -56,7 +56,7 @@ func TestDrafts(t *testing.T) {
 		{key: "x", wantStatus: 401, wantBody: "key"},
 		{key: "k", err: errors.New("dial 10.1.2.3"), wantStatus: 502, wantBody: "not working"},
 	} {
-		handler := NewHandler(&fakeDictator{err: tt.err}, fakeJudge{}, newGate(), 64, slog.New(slog.DiscardHandler))
+		handler := NewHandler(&fakeDictator{err: tt.err}, fakeJudge{}, nil, newGate(), 64, slog.New(slog.DiscardHandler))
 		req := httptest.NewRequest(http.MethodPost, "/v1/drafts", strings.NewReader(wav))
 		req.Header.Set("Authorization", "Bearer "+tt.key)
 		reply := httptest.NewRecorder()
@@ -91,7 +91,7 @@ func TestDictations(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			fake := &fakeDictator{err: tt.err}
-			handler := NewHandler(fake, fakeJudge{}, newGate(), 64, slog.New(slog.DiscardHandler))
+			handler := NewHandler(fake, fakeJudge{}, nil, newGate(), 64, slog.New(slog.DiscardHandler))
 			req := httptest.NewRequest(http.MethodPost, "/v1/dictations"+tt.query, strings.NewReader(tt.body))
 			if tt.key != "" {
 				req.Header.Set("Authorization", tt.key)
@@ -140,7 +140,7 @@ func TestTurns(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			handler := NewHandler(&fakeDictator{}, tt.judge, newGate(), 64, slog.New(slog.DiscardHandler))
+			handler := NewHandler(&fakeDictator{}, tt.judge, nil, newGate(), 64, slog.New(slog.DiscardHandler))
 			req := httptest.NewRequest(http.MethodPost, "/v1/turns", strings.NewReader(tt.body))
 			req.Header.Set("Authorization", tt.key)
 			reply := httptest.NewRecorder()
@@ -155,7 +155,7 @@ func TestTurns(t *testing.T) {
 // TestStatus checks the reply to a client that tries its key, and to one that
 // tries many.
 func TestStatus(t *testing.T) {
-	handler := NewHandler(&fakeDictator{}, fakeJudge{}, newGate(), 64, slog.New(slog.DiscardHandler))
+	handler := NewHandler(&fakeDictator{}, fakeJudge{}, nil, newGate(), 64, slog.New(slog.DiscardHandler))
 	for _, step := range []struct {
 		key, wantRetry string
 		wantStatus     int
@@ -173,9 +173,50 @@ func TestStatus(t *testing.T) {
 // TestHealth checks that health needs no key.
 func TestHealth(t *testing.T) {
 	reply := httptest.NewRecorder()
-	NewHandler(&fakeDictator{}, fakeJudge{}, newGate(), 64, slog.New(slog.DiscardHandler)).
+	NewHandler(&fakeDictator{}, fakeJudge{}, nil, newGate(), 64, slog.New(slog.DiscardHandler)).
 		ServeHTTP(reply, httptest.NewRequest(http.MethodGet, "/health", nil))
 	if reply.Code != http.StatusOK {
 		t.Errorf("status = %d", reply.Code)
+	}
+}
+
+// fakeEditor puts the text and the change together.
+type fakeEditor struct{ err error }
+
+// Edit returns both, or the error that was set.
+func (f fakeEditor) Edit(_ context.Context, text, change string) (string, error) {
+	return text + "|" + change, f.err
+}
+
+// TestEdits checks the replies about a text that is to be changed.
+func TestEdits(t *testing.T) {
+	const good = `{"text":"a","change":"b"}`
+	tests := []struct {
+		name   string
+		editor Editor
+		body   string
+		status int
+		want   string
+	}{
+		{"changed", fakeEditor{}, good, http.StatusOK, `{"text":"a|b"}`},
+		{"no change", fakeEditor{}, `{"text":"a"}`, http.StatusBadRequest, "there has to be"},
+		{"nonsense", fakeEditor{}, "hello", http.StatusBadRequest, "there has to be"},
+		{"too long", fakeEditor{}, `{"text":"` + strings.Repeat("a", maxEditBytes) + `","change":"b"}`, http.StatusRequestEntityTooLarge, "too long"},
+		{"model down", fakeEditor{err: errors.New("down")}, good, http.StatusBadGateway, "could not change"},
+		{"no model", nil, good, http.StatusNotImplemented, "no language model"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			handler := NewHandler(&fakeDictator{}, fakeJudge{}, tt.editor, newGate(), 64, slog.New(slog.DiscardHandler))
+			for key, status := range map[string]int{"k": tt.status, "x": http.StatusUnauthorized} {
+				request := httptest.NewRequest(http.MethodPost, "/v1/edits", strings.NewReader(tt.body))
+				request.Header.Set("Authorization", "Bearer "+key)
+				reply := httptest.NewRecorder()
+				handler.ServeHTTP(reply, request)
+				if reply.Code != status || key == "k" && !strings.Contains(reply.Body.String(), tt.want) {
+					t.Errorf("key %s: %d %s", key, reply.Code, reply.Body)
+				}
+			}
+		})
 	}
 }

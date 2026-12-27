@@ -14,8 +14,10 @@ import (
 	"time"
 
 	"github.com/BenjaminBenetti/yap-man/internal/access"
+	"github.com/BenjaminBenetti/yap-man/internal/chat"
 	"github.com/BenjaminBenetti/yap-man/internal/cleanup"
 	"github.com/BenjaminBenetti/yap-man/internal/dictation"
+	"github.com/BenjaminBenetti/yap-man/internal/edit"
 	"github.com/BenjaminBenetti/yap-man/internal/openai"
 	"github.com/BenjaminBenetti/yap-man/internal/server"
 	"github.com/BenjaminBenetti/yap-man/internal/serverconfig"
@@ -51,9 +53,10 @@ func serve(config serverconfig.Config, log *slog.Logger) error {
 		Proxies: config.TrustedProxies,
 		Limits:  access.Limits{WrongKeys: config.WrongKeys, Ban: config.Ban},
 	}, log)
+	service, editor := newService(config, log)
 	httpServer := &http.Server{
 		Addr:              config.Listen,
-		Handler:           server.NewHandler(newService(config, log), speech.NewTurnJudge(newAPI(config.Speech)), gate, config.MaxAudioBytes, log),
+		Handler:           server.NewHandler(service, speech.NewTurnJudge(newAPI(config.Speech)), editor, gate, config.MaxAudioBytes, log),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       2 * time.Minute,
 		IdleTimeout:       2 * time.Minute,
@@ -71,14 +74,15 @@ func serve(config serverconfig.Config, log *slog.Logger) error {
 	return httpServer.Shutdown(grace)
 }
 
-// newService connects the dictation service to the configured APIs.
-func newService(config serverconfig.Config, log *slog.Logger) *dictation.Service {
+// newService connects the dictation service and the editor to the configured
+// APIs. Without a language model there is no editor.
+func newService(config serverconfig.Config, log *slog.Logger) (*dictation.Service, server.Editor) {
 	transcriber := speech.NewTranscriber(newAPI(config.Speech), config.Speech.Model, config.Language)
 	if config.Cleanup.URL == "" {
-		return dictation.NewService(transcriber, nil, log)
+		return dictation.NewService(transcriber, nil, log), nil
 	}
-	cleaner := cleanup.NewCleaner(newAPI(config.Cleanup), config.Cleanup.Model, config.Reasoning)
-	return dictation.NewService(transcriber, cleaner, log)
+	model := chat.NewModel(newAPI(config.Cleanup), config.Cleanup.Model, config.Reasoning)
+	return dictation.NewService(transcriber, cleanup.NewCleaner(model), log), edit.NewEditor(model)
 }
 
 // newAPI returns a client for one configured API.

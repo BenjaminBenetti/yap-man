@@ -9,23 +9,28 @@ import {Computer} from './computer/computer.js';
 import {Screen} from './computer/screen.js';
 import {RemoteControl} from './control/remoteControl.js';
 import {Dictation} from './dictation.js';
+import {EditMode} from './edit/editMode.js';
 import {AppText} from './input/appText.js';
+import {Clipboard} from './input/clipboard.js';
 import {isTerminal} from './input/focusedApp.js';
 import {HoldKey} from './input/holdKey.js';
 import {takeFromLayouts} from './input/shortcut.js';
 import {SpaceEraser} from './input/spaceEraser.js';
+import {TextBox} from './input/textBox.js';
 import {Typist} from './input/typist.js';
 import {VirtualKeyboard} from './input/virtualKeyboard.js';
 import {Presenter} from './present/presenter.js';
 import {ControlMark} from './ui/controlMark.js';
 import {ControlSign} from './ui/controlSign.js';
 import {DraftView} from './ui/draftView.js';
+import {Flight} from './ui/flight.js';
 import {Indicator} from './ui/indicator.js';
 import {Overlay} from './ui/overlay.js';
 import {Ripple} from './ui/ripple.js';
 
 const HANDS_FREE_SHORTCUT = 'hands-free-shortcut';
 const CONTROL_SHORTCUT = 'control-shortcut';
+const EDIT_SHORTCUT = 'edit-shortcut';
 
 /** Connects the keys, the engine, the text and the top bar. */
 export default class YapManExtension extends Extension {
@@ -34,7 +39,8 @@ export default class YapManExtension extends Extension {
         this._settings = this.getSettings();
         this._keyboard = new VirtualKeyboard();
         this._appText = new AppText();
-        this._typist = new Typist(this._keyboard, this._appText);
+        this._clipboard = new Clipboard();
+        this._typist = new Typist(this._keyboard, this._appText, this._clipboard);
         this._overlay = new Overlay();
         this._view = new DraftView(this._appText, isTerminal, this._overlay);
         this._indicator = new Indicator(this._settings, `${this.path}/icons/yap-man-symbolic.svg`);
@@ -48,19 +54,29 @@ export default class YapManExtension extends Extension {
                     this._view.setDraft(id, text, isFinal);
             },
             onDraftEnd: id => this._view.removeDraft(id),
+            onEdited: text => this._editMode.finish(text),
+            onEditFailed: () => this._editMode.fail(),
             onLevel: level => this._view.hear(level),
             onState: (state, handsFree) => this._showState(state, handsFree),
             onError: message => Main.notifyError('Yap Man', message),
         });
+        this._enableEditing();
         this._enableControl();
-        this._indicator.connect('hands-free-toggled', (_indicator, on) => this._dictation.setHandsFree(on));
+        this._indicator.connect('hands-free-toggled', (_indicator, on) => {
+            // It also says so when showState turned the switch.
+            if (on === this._dictation.isHandsFree)
+                return;
+            this._editMode.stop();
+            this._dictation.setHandsFree(on);
+        });
         this._indicator.connect('control-toggled', (_indicator, on) => this._control.set(on));
         this._indicator.connect('conversation-requested', () => this._control.startOver());
         this._indicator.connect('settings-requested', () => this.openPreferences());
         Main.panel.addToStatusArea(this.uuid, this._indicator);
 
-        this._addShortcut(HANDS_FREE_SHORTCUT, () => this._dictation.toggleHandsFree());
+        this._addShortcut(HANDS_FREE_SHORTCUT, () => this._toggleHandsFree());
         this._addShortcut(CONTROL_SHORTCUT, () => this._control.toggle());
+        this._addShortcut(EDIT_SHORTCUT, () => this._toggleEdit());
         this._settings.connectObject(
             'changed::hold-to-talk', () => this._watchSpaceBar(),
             'changed::hold-spaces', () => this._watchSpaceBar(), this);
@@ -72,6 +88,7 @@ export default class YapManExtension extends Extension {
         this._settings.disconnectObject(this);
         Main.wm.removeKeybinding(HANDS_FREE_SHORTCUT);
         Main.wm.removeKeybinding(CONTROL_SHORTCUT);
+        Main.wm.removeKeybinding(EDIT_SHORTCUT);
         this._holdKey?.disable();
         this._holdKey = null;
         this._control.destroy();
@@ -88,6 +105,12 @@ export default class YapManExtension extends Extension {
         this._sign = null;
         this._mark.destroy();
         this._mark = null;
+        this._editMode.destroy();
+        this._editMode = null;
+        this._textBox.destroy();
+        this._textBox = null;
+        this._flight.destroy();
+        this._flight = null;
         this._dictation.destroy();
         this._dictation = null;
         this._typist.destroy();
@@ -97,11 +120,29 @@ export default class YapManExtension extends Extension {
         this._overlay.destroy();
         this._overlay = null;
         this._appText = null;
+        this._clipboard = null;
         this._keyboard.destroy();
         this._keyboard = null;
         this._indicator.destroy();
         this._indicator = null;
         this._settings = null;
+    }
+
+    /** Prepares editing texts by voice. */
+    _enableEditing() {
+        this._flight = new Flight(this._overlay);
+        this._textBox = new TextBox(this._keyboard, this._clipboard);
+        this._editMode = new EditMode({
+            dictation: this._dictation,
+            textBox: this._textBox,
+            clipboard: this._clipboard,
+            typist: this._typist,
+            appText: this._appText,
+            view: this._view,
+            flight: this._flight,
+            isTerminal,
+            onNotice: message => Main.notify('Yap Man', message),
+        });
     }
 
     /** Prepares computer control, which stays off for now. */
@@ -129,6 +170,7 @@ export default class YapManExtension extends Extension {
             mark: this._mark,
             onToggle: on => {
                 // What was being said was for whoever listened before.
+                this._editMode.stop();
                 this._dictation.cancel();
                 this._view.setPrivate(on);
                 this._dictation.setHandsFree(on);
@@ -141,6 +183,20 @@ export default class YapManExtension extends Extension {
                     this.openPreferences();
             },
         });
+    }
+
+    /** Turns hands-free mode on or off. During an edit it is only suspended. */
+    _toggleHandsFree() {
+        const wasOn = this._editMode.stop() || this._dictation.isHandsFree;
+        this._dictation.setHandsFree(!wasOn);
+    }
+
+    /** Starts or cancels an edit. The agent edits texts itself. */
+    _toggleEdit() {
+        if (this._control.isOn)
+            Main.notify('Yap Man', 'Tell the computer what to change, or turn computer control off first.');
+        else
+            this._editMode.toggle();
     }
 
     /**
@@ -183,6 +239,7 @@ export default class YapManExtension extends Extension {
             this._view.clear();
         this._view.setWaiting(handsFree && state === 'listening');
         this._control.setListening(handsFree);
+        this._editMode.follow(state);
     }
 
     /**

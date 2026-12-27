@@ -80,7 +80,7 @@ func (e *Engine) updateDraft(ctx context.Context, from *session) {
 	if from.said == nil {
 		return
 	}
-	if from.mode == HandsFree {
+	if from.mode.hasTurns() {
 		e.ask(ctx, from.said, from.said.draft.Next(from.turns.Turn(), from.turns.Quiet()))
 	} else if from.ending.HeardVoice() {
 		e.ask(ctx, from.said, from.said.draft.Next(from.pcm, from.ending.Quiet()))
