@@ -12,6 +12,13 @@ const LONGEST = 900;
  * Not every app can do this. The others have no input focus here.
  */
 export class AppText {
+    /** Starts with no draft. */
+    constructor() {
+        this._draft = '';
+        this._hasDraft = false;
+        this._isHeld = false;
+    }
+
     /**
      * @returns {boolean} whether the focused app takes text like this
      */
@@ -47,11 +54,35 @@ export class AppText {
     }
 
     /**
-     * Shows a draft in place of the one before.
+     * Shows a draft in place of the one before, or once drafts are no longer held.
      *
      * @param {string} text - the draft; an empty one shows nothing
      */
     showDraft(text) {
+        this._draft = text;
+        if (!this._isHeld)
+            this._show(text);
+    }
+
+    /**
+     * Shows no draft until releaseDraft, because keys are being pressed: while
+     * there is a draft, apps take an Enter to be about the draft, and ignore it.
+     */
+    holdDraft() {
+        this._isHeld = true;
+        this._show('');
+    }
+
+    /** Shows the last draft that was asked for since holdDraft, if any. */
+    releaseDraft() {
+        this._isHeld = false;
+        this._show(this._draft);
+    }
+
+    /**
+     * @param {string} text - the draft that the app is to show, or an empty one
+     */
+    _show(text) {
         if (!this.isAvailable || (!text && !this._hasDraft))
             return;
         const visible = [...text].slice(-LONGEST);
@@ -66,7 +97,7 @@ export class AppText {
      * @param {string} text - what to type
      */
     type(text) {
-        this.showDraft('');
+        this._show('');
         const letters = [...text];
         for (let at = 0; at < letters.length; at += LONGEST)
             Main.inputMethod.commit(letters.slice(at, at + LONGEST).join(''));

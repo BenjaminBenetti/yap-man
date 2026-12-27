@@ -8,7 +8,7 @@ const CLIPBOARD = St.ClipboardType.CLIPBOARD;
 
 // Apps read the clipboard some time after they see the keys.
 const BEFORE_PASTE_MS = 40;
-const BEFORE_ENTER_MS = 150;
+const BEFORE_ENTER_MS = 300;
 const AFTER_ENTER_MS = 60;
 const BEFORE_RESTORE_MS = 600;
 
@@ -40,7 +40,8 @@ export class Typist {
      */
     type(text, pressEnter) {
         this._queue = this._queue
-            .then(() => this._canTakeDirectly(text) ? this._give(text, pressEnter) : this._paste(text, pressEnter))
+            .then(() => this._canTakeDirectly(text, pressEnter) ? this._give(text, pressEnter) : this._paste(text, pressEnter))
+            .finally(() => this._appText.releaseDraft())
             .catch(error => {
                 if (!this._destroyed)
                     console.error('yap-man: typing failed', error);
@@ -59,12 +60,16 @@ export class Typist {
     }
 
     /**
+     * A terminal passes text on as keys, so that a shell would run each line. And a
+     * busy program reads it together with the Enter after it: Claude Code and Codex
+     * then drop the Enter. The end of a paste is marked, which prevents both.
+     *
      * @param {string} text - what to type
+     * @param {boolean} pressEnter - whether Enter comes next
      * @returns {boolean} whether the focused app takes it without the clipboard
      */
-    _canTakeDirectly(text) {
-        // A terminal would run each line; a paste it keeps together.
-        return this._appText.isAvailable && !(text.includes('\n') && isTerminal());
+    _canTakeDirectly(text, pressEnter) {
+        return this._appText.isAvailable && !(isTerminal() && (pressEnter || text.includes('\n')));
     }
 
     /**
@@ -72,11 +77,10 @@ export class Typist {
      * @param {boolean} pressEnter - whether to press Enter afterwards
      */
     async _give(text, pressEnter) {
+        this._appText.holdDraft();
         this._appText.type(text);
         if (pressEnter) {
-            await this._wait(BEFORE_ENTER_MS);
-            this._keyboard.press(Clutter.KEY_Return);
-            await this._wait(AFTER_ENTER_MS);
+            await this._pressEnter();
             this._appText.refresh();
         }
     }
@@ -87,18 +91,24 @@ export class Typist {
      */
     async _paste(text, pressEnter) {
         const restore = await this._remember();
+        this._appText.holdDraft();
         this._clipboard.set_text(CLIPBOARD, text);
         await this._wait(BEFORE_PASTE_MS);
         if (isTerminal())
             this._keyboard.press(Clutter.KEY_Control_L, Clutter.KEY_Shift_L, Clutter.KEY_v);
         else
             this._keyboard.press(Clutter.KEY_Control_L, Clutter.KEY_v);
-        if (pressEnter) {
-            await this._wait(BEFORE_ENTER_MS);
-            this._keyboard.press(Clutter.KEY_Return);
-        }
+        if (pressEnter)
+            await this._pressEnter();
         await this._wait(BEFORE_RESTORE_MS);
         restore();
+    }
+
+    /** Presses Enter once the app has the text, and gives the app time to act on it. */
+    async _pressEnter() {
+        await this._wait(BEFORE_ENTER_MS);
+        this._keyboard.press(Clutter.KEY_Return);
+        await this._wait(AFTER_ENTER_MS);
     }
 
     /**
