@@ -15,6 +15,8 @@ Yap Manager: self-hosted voice dictation for Linux. You ramble, it types.
   Once you are done it becomes a spinner, until the tidied text takes their place.
 - The YM icon in the top bar has switches for both, and opens the settings. It
   turns red while it listens, and yellow while it works out the text.
+- **Shift+Super+Space** turns computer control on and off: an agent does what you
+  say. See [below](#computer-control).
 - **Clean up**, in the same menu, says what happens to your words:
 
   | | What you get |
@@ -55,6 +57,30 @@ desktop (yap-man) ──audio──► server: speech to text → cleanup
 The settings are also the place to change how many spaces it takes until it
 listens.
 
+## Computer control
+
+"Open the browser and look up the weather." "Click the second one." "Put that in
+a file on my desktop." While computer control is on, what you say is not typed
+but goes to an agent. It sees the screen, uses the mouse and the keyboard, opens
+apps, searches the web, runs commands, and reads and writes files.
+
+Sign in with your ChatGPT account under **Computer control** in the settings. The
+first time, that downloads the agent, [Pi](https://pi.dev). Then choose the model,
+how hard it thinks and how fast it runs, from what your account has.
+
+- **The YM sign at the top of the screen** is there while it is on, and says what
+  the agent is doing: listening, thinking, or using a tool. Its answers show up
+  there too.
+- **Go on talking while it works**, and it takes that into account. Say "stop",
+  and it stops.
+- **Super+Space** pauses the listening, and goes on with it.
+- **Shift+Super+Space** ends it at once, whatever it is doing. The next time
+  starts a new conversation.
+
+The agent can do whatever you can do on your computer, without asking first. What
+you say to it and pictures of your screen go to OpenAI, and what is on the screen
+may mislead it, so keep an eye on it.
+
 ## Server
 
 The app knows one address and one API key. Everything else is up to the server,
@@ -73,9 +99,10 @@ the key.
 ## Parts
 
 - `cmd/yap-man`: the desktop app, which comes with the extension. `yap-man
-  engine` records and talks to the server.
-- `extension/`: the GNOME Shell extension: keys, typing,
-  the words as they are said, the top bar, and the settings window.
+  engine` records and talks to the server, and `yap-man agent` runs Pi for
+  computer control.
+- `extension/`: the GNOME Shell extension: keys, typing, the words as they are
+  said, the top bar, the settings window, and the hands and eyes of the agent.
 - `cmd/yap-server`: receives recordings and returns text. Runs in a container
   and needs two addresses: a transcription API and a chat API, both
   OpenAI-compatible.

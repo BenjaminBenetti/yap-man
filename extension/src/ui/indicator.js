@@ -16,6 +16,7 @@ const ICON_SIZE = 20;
 export const Indicator = GObject.registerClass({
     Signals: {
         'hands-free-toggled': {param_types: [GObject.TYPE_BOOLEAN]},
+        'control-toggled': {param_types: [GObject.TYPE_BOOLEAN]},
         'settings-requested': {},
     },
 }, class YapManIndicator extends PanelMenu.Button {
@@ -36,6 +37,9 @@ export const Indicator = GObject.registerClass({
         this._handsFree = new PopupMenu.PopupSwitchMenuItem('Hands-free', false);
         this._handsFree.connect('toggled', (_item, on) => this.emit('hands-free-toggled', on));
         this.menu.addMenuItem(this._handsFree);
+        this._control = new PopupMenu.PopupSwitchMenuItem('Computer control', false);
+        this._control.connect('toggled', (_item, on) => this.emit('control-toggled', on));
+        this.menu.addMenuItem(this._control);
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this._addSettingSwitch(settings, 'press-enter', 'Press Enter when hands-free');
         this.menu.addMenuItem(new ChoiceMenuItem(settings, 'wording', 'Clean up', [
@@ -59,6 +63,13 @@ export const Indicator = GObject.registerClass({
             this._icon.remove_style_class_name(`yap-man-${name}`);
         this._icon.add_style_class_name(`yap-man-${state}`);
         this._handsFree.setToggleState(handsFree);
+    }
+
+    /**
+     * @param {boolean} on - whether the computer is being controlled
+     */
+    showControl(on) {
+        this._control.setToggleState(on);
     }
 
     /**

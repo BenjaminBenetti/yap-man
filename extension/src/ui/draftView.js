@@ -30,13 +30,31 @@ export class DraftView {
         this._bubble = new Bubble();
         this._drafts = new Map();
         this._waiting = false;
+        this._isPrivate = false;
         this._spinId = 0;
         this._pauseId = 0;
+    }
+
+    /**
+     * @returns {Clutter.Actor} the bubble
+     */
+    get actor() {
+        return this._bubble;
     }
 
     // ===========================================
     // What there is to show
     // ===========================================
+
+    /**
+     * @param {boolean} isPrivate - whether what is said is not for the focused app, so that
+     *     only the bubble shows it
+     */
+    setPrivate(isPrivate) {
+        this._isPrivate = isPrivate;
+        this._appText.showDraft('');
+        this._render();
+    }
 
     /**
      * @param {number} id - which thing that is said
@@ -116,19 +134,27 @@ export class DraftView {
         const isWorking = drafts.length > 0 && drafts.every(draft => draft.isFinal);
         this._spin(isWorking);
         if (drafts.length === 0) {
-            this._appText.showDraft('');
+            this._showInApp('');
             this._renderWaiting();
             return;
         }
         const text = drafts.map(draft => draft.text).filter(Boolean).join(' ');
         const sign = isWorking ? this._meter.spinner : this._meter.block;
-        this._appText.showDraft(`${this._fit(text)}${text ? ' ' : ''}${sign}`);
+        this._showInApp(`${this._fit(text)}${text ? ' ' : ''}${sign}`);
         this._bubble.showDraft(text, sign, isWorking ? 'working' : 'listening', this._appText.cursor);
+    }
+
+    /**
+     * @param {string} draft - what to show at the text cursor
+     */
+    _showInApp(draft) {
+        if (!this._isPrivate)
+            this._appText.showDraft(draft);
     }
 
     /** Shows that hands-free mode listens, or nothing. */
     _renderWaiting() {
-        if (this._waiting)
+        if (this._waiting && !this._isPrivate)
             this._bubble.showDraft('', this._meter.block, 'listening', this._appText.cursor);
         else
             this._bubble.dismiss();

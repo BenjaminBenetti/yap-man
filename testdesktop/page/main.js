@@ -49,5 +49,6 @@ for (const button of document.querySelectorAll('button'))
     button.addEventListener('mousedown', event => event.preventDefault());
 microphoneButton.addEventListener('click', toggleMicrophone);
 element('hands-free').addEventListener('click', () => keyboard.press('MetaLeft', 'Space'));
+element('control').addEventListener('click', () => keyboard.press('ShiftLeft', 'MetaLeft', 'Space'));
 element('full-screen').addEventListener('click', fullScreen);
 element('screen').focus();

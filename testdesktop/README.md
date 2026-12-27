@@ -20,6 +20,9 @@ browser                              dev container
 - Keys are sent as they go down and up, so holding the space bar works as it
   does on a real keyboard.
 - The microphone is the browser's. Press **Microphone** on the page once.
+- Your own desktop may take some keys for itself, so the page has buttons for
+  Super+Space and Shift+Super+Space.
+- Computer control works too. Its ChatGPT login is kept in the dev container.
 - The dev container is Fedora 44, for its GNOME version. Running `make desktop`
   again is the equivalent of logging out and in, and the page reconnects by
   itself.

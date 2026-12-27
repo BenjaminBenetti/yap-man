@@ -28,5 +28,22 @@
       <summary>How close the text stays to what was said</summary>
       <description>As said, without filler words, or only what was meant</description>
     </key>
+    <key name="control-shortcut" type="as">
+      <default>['&lt;Shift&gt;&lt;Super&gt;space']</default>
+      <summary>Turns computer control on and off</summary>
+    </key>
+    <key name="agent-model" type="s">
+      <default>''</default>
+      <summary>The OpenAI model that controls the computer</summary>
+      <description>Empty until someone has signed in, which chooses the first one</description>
+    </key>
+    <key name="agent-effort" type="s">
+      <default>'low'</default>
+      <summary>How hard that model thinks</summary>
+    </key>
+    <key name="agent-speed" type="s">
+      <default>'standard'</default>
+      <summary>How fast it answers: standard, or a service tier of OpenAI</summary>
+    </key>
   </schema>
 </schemalist>

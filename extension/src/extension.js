@@ -4,6 +4,9 @@ import Shell from 'gi://Shell';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {Computer} from './computer/computer.js';
+import {Screen} from './computer/screen.js';
+import {RemoteControl} from './control/remoteControl.js';
 import {Dictation} from './dictation.js';
 import {AppText} from './input/appText.js';
 import {isTerminal} from './input/focusedApp.js';
@@ -12,10 +15,12 @@ import {takeFromLayouts} from './input/shortcut.js';
 import {SpaceEraser} from './input/spaceEraser.js';
 import {Typist} from './input/typist.js';
 import {VirtualKeyboard} from './input/virtualKeyboard.js';
+import {ControlSign} from './ui/controlSign.js';
 import {DraftView} from './ui/draftView.js';
 import {Indicator} from './ui/indicator.js';
 
-const SHORTCUT = 'hands-free-shortcut';
+const HANDS_FREE_SHORTCUT = 'hands-free-shortcut';
+const CONTROL_SHORTCUT = 'control-shortcut';
 
 /** Connects the keys, the engine, the text and the top bar. */
 export default class YapManExtension extends Extension {
@@ -28,21 +33,23 @@ export default class YapManExtension extends Extension {
         this._view = new DraftView(this._appText, isTerminal);
         this._indicator = new Indicator(this._settings, `${this.path}/icons/yap-man-symbolic.svg`);
         this._dictation = new Dictation({
-            settings: this._settings,
-            onText: (text, submit) => this._type(text, submit),
+            // The agent needs no clean text, and has it sooner without.
+            getWording: () => this._control.isOn ? 'as-said' : this._settings.get_string('wording'),
+            onText: (text, submit) => this._take(text, submit),
             onDraft: (id, text, isFinal) => this._view.setDraft(id, text, isFinal),
             onDraftEnd: id => this._view.removeDraft(id),
             onLevel: level => this._view.hear(level),
             onState: (state, handsFree) => this._showState(state, handsFree),
             onError: message => Main.notifyError('Yap Man', message),
         });
+        this._enableControl();
         this._indicator.connect('hands-free-toggled', (_indicator, on) => this._dictation.setHandsFree(on));
+        this._indicator.connect('control-toggled', (_indicator, on) => this._control.set(on));
         this._indicator.connect('settings-requested', () => this.openPreferences());
         Main.panel.addToStatusArea(this.uuid, this._indicator);
 
-        takeFromLayouts(this._settings.get_strv(SHORTCUT));
-        Main.wm.addKeybinding(SHORTCUT, this._settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
-            Shell.ActionMode.NORMAL, () => this._dictation.toggleHandsFree());
+        this._addShortcut(HANDS_FREE_SHORTCUT, () => this._dictation.toggleHandsFree());
+        this._addShortcut(CONTROL_SHORTCUT, () => this._control.toggle());
         this._settings.connectObject(
             'changed::hold-to-talk', () => this._watchSpaceBar(),
             'changed::hold-spaces', () => this._watchSpaceBar(), this);
@@ -52,9 +59,16 @@ export default class YapManExtension extends Extension {
     /** Turns Yap Man off: at logout, and when the screen locks. */
     disable() {
         this._settings.disconnectObject(this);
-        Main.wm.removeKeybinding(SHORTCUT);
+        Main.wm.removeKeybinding(HANDS_FREE_SHORTCUT);
+        Main.wm.removeKeybinding(CONTROL_SHORTCUT);
         this._holdKey?.disable();
         this._holdKey = null;
+        this._control.destroy();
+        this._control = null;
+        this._computer.destroy();
+        this._computer = null;
+        this._sign.destroy();
+        this._sign = null;
         this._dictation.destroy();
         this._dictation = null;
         this._typist.destroy();
@@ -67,6 +81,43 @@ export default class YapManExtension extends Extension {
         this._indicator.destroy();
         this._indicator = null;
         this._settings = null;
+    }
+
+    /** Prepares computer control, which stays off for now. */
+    _enableControl() {
+        this._sign = new ControlSign(`${this.path}/icons/yap-man.svg`);
+        this._computer = new Computer({
+            keyboard: this._keyboard,
+            typist: this._typist,
+            screen: new Screen(() => [this._sign, this._view.actor]),
+        });
+        this._control = new RemoteControl({
+            settings: this._settings,
+            computer: this._computer,
+            sign: this._sign,
+            onToggle: on => {
+                // What was being said was for whoever listened before.
+                this._dictation.cancel();
+                this._view.setPrivate(on);
+                this._dictation.setHandsFree(on);
+                this._indicator.showControl(on);
+            },
+            onFailure: (message, needsSettings) => {
+                Main.notifyError('Yap Man', message);
+                if (needsSettings)
+                    this.openPreferences();
+            },
+        });
+    }
+
+    /**
+     * @param {string} name - the setting with the keys
+     * @param {Function} act - what they do
+     */
+    _addShortcut(name, act) {
+        takeFromLayouts(this._settings.get_strv(name));
+        Main.wm.addKeybinding(name, this._settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
+            Shell.ActionMode.NORMAL, act);
     }
 
     /** Watches the space bar, or stops watching it, as the settings say. */
@@ -98,6 +149,20 @@ export default class YapManExtension extends Extension {
         if (state === 'idle')
             this._view.clear();
         this._view.setWaiting(handsFree && state === 'listening');
+        this._control.setListening(handsFree);
+    }
+
+    /**
+     * Hands a text to whom it is for: the agent, or the focused app.
+     *
+     * @param {string} text - the finished text
+     * @param {boolean} submit - whether it was said in hands-free mode
+     */
+    _take(text, submit) {
+        if (this._control.isOn)
+            this._control.hear(text);
+        else
+            this._type(text, submit);
     }
 
     /**

@@ -4,20 +4,34 @@ import GLib from 'gi://GLib';
 import {PROGRAM} from './program.js';
 
 /**
- * Runs `yap-man engine`, which records and talks to the server, and exchanges
- * JSON lines with it. See internal/engine/protocol.go for what they hold.
+ * Runs a command of the yap-man program and exchanges JSON lines with it:
+ *
+ *   engine:     records and talks to the server; see internal/engine/protocol.go
+ *   agent run:  controls the computer; see internal/agent/protocol.go
  */
-export class EngineProcess {
+export class ProgramProcess {
     /**
-     * @param {Function} onEvent - called with each event from the engine, and with an "ended"
-     *     event if the engine ends by itself
+     * @param {string[]} args - the command
+     * @param {Function} onEvent - called with each event from the program, and with an "ended"
+     *     event if it ends by itself
      */
-    constructor(onEvent) {
+    constructor(args, onEvent) {
+        this._args = args;
         this._onEvent = onEvent;
     }
 
+    /** Starts the program, unless it is running. */
+    start() {
+        try {
+            if (!this._process)
+                this._start();
+        } catch (error) {
+            this._fail(error);
+        }
+    }
+
     /**
-     * Sends a command, starting the engine if it is not running.
+     * Sends a command, starting the program if it is not running.
      *
      * @param {object} command - what to send
      */
@@ -28,12 +42,11 @@ export class EngineProcess {
             const line = new TextEncoder().encode(`${JSON.stringify(command)}\n`);
             this._input.write_all(line, null);
         } catch (error) {
-            this._onEvent({event: 'error', message: `Yap Man cannot start: ${error.message}`});
-            this.stop();
+            this._fail(error);
         }
     }
 
-    /** Stops the engine; what it is working on is dropped. */
+    /** Stops the program; what it is working on is dropped. */
     stop() {
         this._cancellable?.cancel();
         this._process?.force_exit();
@@ -42,9 +55,17 @@ export class EngineProcess {
         this._cancellable = null;
     }
 
-    /** Starts the engine and begins reading its events. */
+    /**
+     * @param {Error} error - why the program does not run
+     */
+    _fail(error) {
+        this._onEvent({event: 'error', message: `Yap Man cannot start: ${error.message}`});
+        this.stop();
+    }
+
+    /** Starts the program and begins reading its events. */
     _start() {
-        this._process = Gio.Subprocess.new([PROGRAM, 'engine'],
+        this._process = Gio.Subprocess.new([PROGRAM, ...this._args],
             Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE);
         this._input = this._process.get_stdin_pipe();
         this._cancellable = new Gio.Cancellable();
@@ -56,10 +77,10 @@ export class EngineProcess {
     }
 
     /**
-     * Reads one event, then the next, until the engine ends.
+     * Reads one event, then the next, until the program ends.
      *
-     * @param {Gio.DataInputStream} output - the engine's output
-     * @param {Gio.Subprocess} process - the engine
+     * @param {Gio.DataInputStream} output - the program's output
+     * @param {Gio.Subprocess} process - the program
      * @param {Gio.Cancellable} cancellable - ends the reading
      */
     _read(output, process, cancellable) {
@@ -70,7 +91,7 @@ export class EngineProcess {
             } catch (error) {
                 if (error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
                     return;
-                console.error('yap-man: reading from the engine failed', error);
+                console.error('yap-man: reading from the program failed', error);
             }
             if (process !== this._process)
                 return;

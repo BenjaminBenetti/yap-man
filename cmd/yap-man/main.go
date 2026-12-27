@@ -29,7 +29,12 @@ const usage = `usage: yap-man <command>
   check               try the connection to the server
   version             print the version
 
+  agent login         sign in with ChatGPT, for controlling the computer
+  agent logout        forget the ChatGPT account
+  agent models        list the models that the account can use, as JSON
+
   engine              record and transcribe; run by the GNOME extension
+  agent run           control the computer; run by the GNOME extension
 `
 
 // dictationTimeout is how long the server may take for one recording.
@@ -73,6 +78,8 @@ func execute(args []string, stdin io.Reader, stdout io.Writer) error {
 		return check(stdout)
 	case command == "engine" && len(rest) == 0:
 		return runEngine(stdin, stdout)
+	case command == "agent" && len(rest) == 1:
+		return executeAgent(rest[0], stdin, stdout)
 	case command == "version" && len(rest) == 0:
 		_, err := fmt.Fprintln(stdout, version.Version)
 		return err

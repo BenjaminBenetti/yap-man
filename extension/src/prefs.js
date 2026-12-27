@@ -2,6 +2,7 @@ import Adw from 'gi://Adw';
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
+import {ControlGroup} from './settings/controlGroup.js';
 import {ServerGroup} from './settings/serverGroup.js';
 import {SpaceBarGroup} from './settings/spaceBarGroup.js';
 
@@ -14,7 +15,8 @@ export default class YapManPreferences extends ExtensionPreferences {
         const page = new Adw.PreferencesPage();
         page.add(new ServerGroup());
         page.add(new SpaceBarGroup(this.getSettings()));
-        window.set_default_size(600, 560);
+        page.add(new ControlGroup(this.getSettings()));
+        window.set_default_size(600, 860);
         window.add(page);
     }
 }

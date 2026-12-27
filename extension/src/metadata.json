@@ -1,7 +1,7 @@
 {
   "uuid": "yap-man@benjaminbenetti.github.com",
   "name": "Yap Man",
-  "description": "Voice dictation: hold the space bar and talk, or go hands-free.",
+  "description": "Voice dictation: hold the space bar and talk, or go hands-free. Or tell an agent what to do on your computer.",
   "url": "https://github.com/BenjaminBenetti/yap-man",
   "settings-schema": "org.gnome.shell.extensions.yap-man",
   "shell-version": ["50"]

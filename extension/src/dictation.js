@@ -1,4 +1,4 @@
-import {EngineProcess} from './engine/engineProcess.js';
+import {ProgramProcess} from './engine/programProcess.js';
 
 /**
  * Keeps track of what is being dictated and how, and passes finished text on.
@@ -10,7 +10,7 @@ import {EngineProcess} from './engine/engineProcess.js';
 export class Dictation {
     /**
      * @param {object} options - where to report to
-     * @param {Gio.Settings} options.settings - the extension's settings
+     * @param {Function} options.getWording - tells how close the text stays to what is said
      * @param {Function} options.onText - called with a text and whether to press Enter
      * @param {Function} options.onDraft - called with the number of something that is being
      *     said, the words so far, and whether nothing more will be said
@@ -19,8 +19,8 @@ export class Dictation {
      * @param {Function} options.onState - called with the state and whether hands-free is on
      * @param {Function} options.onError - called with a message for the user
      */
-    constructor({settings, onText, onDraft, onDraftEnd, onLevel, onState, onError}) {
-        this._settings = settings;
+    constructor({getWording, onText, onDraft, onDraftEnd, onLevel, onState, onError}) {
+        this._getWording = getWording;
         this._onText = onText;
         this._onDraft = onDraft;
         this._onDraftEnd = onDraftEnd;
@@ -31,7 +31,9 @@ export class Dictation {
         this._handsFree = false;
         this._isPrepared = false;
         this._heldBack = [];
-        this._engine = new EngineProcess(event => this._handle(event));
+        this._isCancelling = false;
+        this._lastDropped = 0;
+        this._engine = new ProgramProcess(['engine'], event => this._handle(event));
     }
 
     /**
@@ -90,6 +92,17 @@ export class Dictation {
         this._onState(this._state, on);
     }
 
+    /** Stops listening and drops everything that was said and has not become a text yet. */
+    cancel() {
+        this._engine.send({command: 'cancel'});
+        // It reports that it is idle, which may be after the next start.
+        this._isCancelling = this._state !== 'idle';
+        this._lastDropped = this._lastId ?? 0;
+        this._handsFree = false;
+        this._isPrepared = false;
+        this._heldBack = [];
+    }
+
     /** Stops everything. */
     destroy() {
         this._handsFree = false;
@@ -100,7 +113,7 @@ export class Dictation {
      * @param {string} mode - hold or hands-free
      */
     _start(mode) {
-        this._engine.send({command: 'start', mode, style: this._settings.get_string('wording')});
+        this._engine.send({command: 'start', mode, style: this._getWording()});
     }
 
     /**
@@ -116,25 +129,30 @@ export class Dictation {
         case 'state':
             // The engine also reports that it is idle when it starts, right
             // before it carries out the command that it was started for.
-            if (event.state === 'idle' && this._state !== 'idle')
+            if (event.state === 'idle' && this._state !== 'idle' && !this._isCancelling)
                 this._handsFree = false;
+            if (event.state === 'idle')
+                this._isCancelling = false;
             this._state = event.state;
             this._onState(event.state, this._handsFree);
             break;
         case 'ended':
             this._handsFree = false;
             this._isPrepared = false;
+            this._isCancelling = false;
             this._heldBack = [];
             this._state = 'idle';
             this._onState('idle', false);
             break;
         case 'text':
-            this._onText(event.text, Boolean(event.submit));
+            if (event.id > this._lastDropped)
+                this._onText(event.text, Boolean(event.submit));
             this._onDraftEnd(event.id);
             break;
         case 'draft':
             this._lastId = event.id;
-            this._onDraft(event.id, event.text ?? '', Boolean(event.final));
+            if (event.id > this._lastDropped)
+                this._onDraft(event.id, event.text ?? '', Boolean(event.final));
             break;
         case 'dropped':
             this._onDraftEnd(event.id);

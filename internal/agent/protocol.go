@@ -1,0 +1,119 @@
+// Package agent lets the desktop talk to Pi. It passes on what the user says,
+// and turns what Pi reports into the little that the desktop shows.
+//
+//	GNOME extension            yap-man                    Pi
+//	  prompt, stop  ─────────►  Agent  ── commands ──►  model and tools
+//	  state, say    ◄─────────         ◄── events ────
+//	  act           ◄─────────         ◄── computer ──  a tool of ours
+//	  done          ─────────►         ── result ────►
+//
+// The desktop does what the computer tool asks for, because only GNOME itself
+// can take pictures of the screen and move the mouse.
+package agent
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"sync"
+)
+
+// Choices are what the user chose in the settings. An empty one leaves it to Pi.
+type Choices struct {
+	Model  string `json:"model,omitempty"`
+	Effort string `json:"effort,omitempty"`
+	Speed  string `json:"speed,omitempty"`
+}
+
+// Command is one line from the desktop.
+type Command struct {
+	// Command is "prompt", "stop" or "done".
+	Command string `json:"command"`
+	// Text is what the user said; with a prompt.
+	Text string `json:"text,omitempty"`
+	Choices
+	// ID is that of the act event that is done.
+	ID string `json:"id,omitempty"`
+	// Result is how that went.
+	Result Result `json:"result"`
+}
+
+// Result is what came of an act event.
+type Result struct {
+	// Text says what is on the screen, for the model.
+	Text string `json:"text,omitempty"`
+	// Error is what did not work.
+	Error string `json:"error,omitempty"`
+	// Screenshot is the path of a PNG file, which is deleted once it is read.
+	Screenshot string `json:"screenshot,omitempty"`
+}
+
+// State is what the agent is doing, for the desktop to show.
+type State string
+
+// The states.
+const (
+	Idle      State = "idle"
+	Thinking  State = "thinking"
+	Using     State = "using"
+	Answering State = "answering"
+)
+
+// Event is one line to the desktop.
+type Event struct {
+	// Event is "state", "say", "act" or "error".
+	Event string `json:"event"`
+	State State  `json:"state,omitempty"`
+	// Tool is what kind of tool is in use, and Label says what for.
+	Tool  Tool   `json:"tool,omitempty"`
+	Label string `json:"label,omitempty"`
+	// Text is all of what the agent is saying, so far.
+	Text string `json:"text,omitempty"`
+	// ID is for the done command, and Request is what the computer tool was given.
+	ID      string          `json:"id,omitempty"`
+	Request json.RawMessage `json:"request,omitempty"`
+	// Message says what went wrong, worded for the user.
+	Message string `json:"message,omitempty"`
+	// SetUp is set on an error that only the settings can fix.
+	SetUp bool `json:"setUp,omitempty"`
+}
+
+// Emitter writes events as JSON lines. It is safe for concurrent use.
+type Emitter struct {
+	mu  sync.Mutex
+	out *json.Encoder
+}
+
+// NewEmitter returns an Emitter that writes to out.
+func NewEmitter(out io.Writer) *Emitter {
+	return &Emitter{out: json.NewEncoder(out)}
+}
+
+// Emit writes one event.
+func (e *Emitter) Emit(event Event) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	_ = e.out.Encode(event)
+}
+
+// ReadCommands passes each command in in to commands, and closes it when in
+// ends. A line that is not a command is an error.
+func ReadCommands(in io.Reader, commands chan<- Command) error {
+	defer close(commands)
+	for lines := bufio.NewReader(in); ; {
+		line, err := lines.ReadBytes('\n')
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		var command Command
+		if err := json.Unmarshal(line, &command); err != nil {
+			return fmt.Errorf("reading a command: %w", err)
+		}
+		commands <- command
+	}
+}
