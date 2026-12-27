@@ -29,6 +29,9 @@ class YapManBubble extends St.Label {
             line_wrap_mode: Pango.WrapMode.WORD_CHAR,
             ellipsize: Pango.EllipsizeMode.NONE,
         });
+        this._isOnTop = false;
+        this.connect('notify::visible', () => this._stayOnTop(this.visible));
+        this.connect('destroy', () => this._stayOnTop(false));
         Main.layoutManager.addTopChrome(this);
     }
 
@@ -72,6 +75,22 @@ class YapManBubble extends St.Label {
         const {x, y, width, height} = focus ? focus.protocol_to_stage_rect(place) : place;
         const [, ownHeight] = this.get_preferred_height(-1);
         this.set_position(Math.round(x + width + 3), Math.round(y + height - ownHeight + BELOW));
+    }
+
+    /**
+     * GNOME sends a window that covers the whole screen straight to the monitor,
+     * without anything on top. A maximized window does when the top bar is hidden.
+     *
+     * @param {boolean} on - whether to be drawn on top of such windows too
+     */
+    _stayOnTop(on) {
+        if (this._isOnTop === on)
+            return;
+        this._isOnTop = on;
+        if (on)
+            global.compositor.disable_unredirect();
+        else
+            global.compositor.enable_unredirect();
     }
 
     /**
