@@ -45,6 +45,14 @@ class YapManGlass extends Clutter.Actor {
         this._lens = new Lens({margin: MARGIN, thickness});
         this.add_effect(this._lens);
         this.connect('resource-scale-changed', () => this.queue_relayout());
+        // When only the parent moves, this may not be allocated again.
+        this.connect('parent-set', (_, before) => {
+            before?.disconnectObject(this);
+            this.get_parent()?.connectObject('notify::allocation', () => {
+                if (this.has_allocation())
+                    this._alignBackdrop();
+            }, this);
+        });
     }
 
     /**
@@ -93,8 +101,6 @@ class YapManGlass extends Clutter.Actor {
     }
 
     /**
-     * Shows the part of the backdrop that is right behind.
-     *
      * @param {Clutter.ActorBox} box - where it goes
      */
     vfunc_allocate(box) {
@@ -103,9 +109,15 @@ class YapManGlass extends Clutter.Actor {
         this._blurred.allocate(new Clutter.ActorBox({x1: 0, y1: 0, x2: width, y2: height}));
         const radius = Math.min(this._radius, height / 2 - MARGIN, width / 2 - MARGIN);
         this._lens.setShape(width, height, radius, this.get_resource_scale());
+        this._alignBackdrop();
+    }
+
+    /** Shows the part of the backdrop that is right behind. */
+    _alignBackdrop() {
         const [left, top] = this._parentOnStage();
-        this._backdrop.translation_x = -(left + box.x1);
-        this._backdrop.translation_y = -(top + box.y1);
+        const {x1, y1} = this.allocation;
+        this._backdrop.translation_x = -(left + x1);
+        this._backdrop.translation_y = -(top + y1);
     }
 
     /**
