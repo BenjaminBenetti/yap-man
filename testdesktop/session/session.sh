@@ -43,6 +43,8 @@ wait_for() {
 # removes PipeWire's version of it.
 start_sound() {
   pipewire &
+  # WirePlumber connects the picture. It gives up if it is there first.
+  wait_for wpctl status
   wireplumber &
   mkdir -p "$XDG_RUNTIME_DIR/pulse"
   pulseaudio -n --daemonize=no --exit-idle-time=-1 --use-pid-file=no \
