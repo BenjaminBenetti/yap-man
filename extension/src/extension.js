@@ -1,3 +1,5 @@
+import St from 'gi://St';
+
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
@@ -33,9 +35,10 @@ export default class YapManExtension extends Extension {
         this._keyboard = new VirtualKeyboard();
         this._appText = new AppText();
         this._clipboard = new Clipboard();
-        this._typist = new Typist(this._keyboard, this._appText, this._clipboard);
+        const selection = new Clipboard(St.ClipboardType.PRIMARY);
+        this._typist = new Typist(this._keyboard, this._appText, this._clipboard, selection);
         this._overlay = new Overlay();
-        this._view = new DraftView(this._appText, isTerminal, this._overlay);
+        this._view = new DraftView(this._appText, this._overlay);
         this._indicator = new Indicator(this._settings, `${this.path}/icons/yap-man-symbolic.svg`);
         this._dictation = new Dictation({
             // The agent needs no clean text, and has it sooner without.

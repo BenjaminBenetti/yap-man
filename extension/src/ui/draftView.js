@@ -5,8 +5,10 @@ import {Meter} from './meter.js';
 
 const SPIN_MS = 90;
 
-// A terminal shows a draft on one line, so only its end fits.
-const LONGEST_IN_TERMINAL = 60;
+// How many letters of a draft an app shows at most. Terminals show a draft on one line, and
+// some that are web pages scroll sideways for it, away from everything else. Apps do not
+// tell that they have a terminal in them, and the bubble has room for more anyway.
+const LONGEST_IN_APP = 60;
 
 /**
  * Shows what is being said while it is said: the words so far, and behind them a
@@ -16,17 +18,15 @@ const LONGEST_IN_TERMINAL = 60;
  *   finishing:  so I think we should do that ⠹
  *
  * A bubble at the bottom of the monitor shows it, with room for more of it than most
- * places to type have. Apps that can also show it at the text cursor.
+ * places to type have. Apps that can also show the end of it at the text cursor.
  */
 export class DraftView {
     /**
      * @param {AppText} appText - the focused app
-     * @param {Function} isTerminal - tells whether the focused app is a terminal
      * @param {Overlay} overlay - where to show the bubble
      */
-    constructor(appText, isTerminal, overlay) {
+    constructor(appText, overlay) {
         this._appText = appText;
-        this._isTerminal = isTerminal;
         this._meter = new Meter();
         this._bubble = new Bubble(overlay);
         this._drafts = new Map();
@@ -175,13 +175,11 @@ export class DraftView {
 
     /**
      * @param {string} text - a draft
-     * @returns {string} as much of its end as the focused app can show
+     * @returns {string} as much of its end as the focused app is to show
      */
     _fit(text) {
         const letters = [...text];
-        if (letters.length <= LONGEST_IN_TERMINAL || !this._isTerminal())
-            return text;
-        return `…${letters.slice(-LONGEST_IN_TERMINAL).join('')}`;
+        return letters.length > LONGEST_IN_APP ? `…${letters.slice(-LONGEST_IN_APP).join('')}` : text;
     }
 
     /**

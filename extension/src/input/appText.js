@@ -92,14 +92,23 @@ export class AppText {
     }
 
     /**
-     * Types text for good, in place of the draft.
+     * Not any text can be typed. A long one would have to go in parts, and apps lose some
+     * of those or take them twice when they come quickly. And some drop the ends of lines.
      *
      * @param {string} text - what to type
+     * @returns {boolean} whether the focused app gets all of it from type
+     */
+    canType(text) {
+        return this.isAvailable && !text.includes('\n') && [...text].length <= LONGEST;
+    }
+
+    /**
+     * Types text for good, in place of the draft.
+     *
+     * @param {string} text - what to type, which canType agrees to
      */
     type(text) {
         this._show('');
-        const letters = [...text];
-        for (let at = 0; at < letters.length; at += LONGEST)
-            Main.inputMethod.commit(letters.slice(at, at + LONGEST).join(''));
+        Main.inputMethod.commit(text);
     }
 }

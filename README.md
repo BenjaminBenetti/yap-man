@@ -17,8 +17,9 @@ your own server, or on the computer that you talk to.
   paragraph about the budget", and the new text takes their place. See
   [below](#editing).
 - **The words show up as you say them**, in a bubble at the bottom of the screen
-  and, in most apps, at the text cursor too. A small block moves with your voice.
-  Once you are done it becomes a spinner, until the tidied text takes their place.
+  and, in most apps, the last few at the text cursor too. A small block moves with
+  your voice. Once you are done it becomes a spinner, until the tidied text takes
+  their place.
 - The YM icon in the top bar has switches for both, and opens the settings. It
   turns red while it listens, and yellow while it works out the text.
 - **Shift+Super+Space** turns computer control on and off: an agent does what you
