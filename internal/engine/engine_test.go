@@ -7,9 +7,11 @@ import (
 	"errors"
 	"io"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/BenjaminBenetti/yap-man/internal/audio"
@@ -17,10 +19,17 @@ import (
 	"github.com/BenjaminBenetti/yap-man/internal/wording"
 )
 
-// fakeMic plays pieces of audio that the test queues.
+// sound is audio for the microphone. heard is closed once it was recorded, or the
+// recording was over.
+type sound struct {
+	pcm   []byte
+	heard chan struct{}
+}
+
+// fakeMic plays the sounds that the test queues, as fast as a real one.
 type fakeMic struct {
-	audio chan []byte
-	fail  chan error
+	sounds chan sound
+	fail   chan error
 }
 
 // Record passes on what is queued until ctx is done or the microphone fails.
@@ -31,12 +40,15 @@ func (m *fakeMic) Record(ctx context.Context, sink func([]byte)) error {
 			return nil
 		case err := <-m.fail:
 			return err
-		case pcm := <-m.audio:
-			for len(pcm) > 0 {
-				n := min(len(pcm), audio.Bytes(20*time.Millisecond))
-				sink(pcm[:n])
-				pcm = pcm[n:]
+		case next := <-m.sounds:
+			for piece := range slices.Chunk(next.pcm, audio.Bytes(20*time.Millisecond)) {
+				if ctx.Err() != nil {
+					break
+				}
+				time.Sleep(audio.Duration(piece))
+				sink(piece)
 			}
+			close(next.heard)
 		}
 	}
 }
@@ -91,7 +103,23 @@ func (s *fakeServer) TurnEnded(context.Context, []byte) (bool, error) {
 	return s.ended, s.turnErr
 }
 
-// rig is an engine with fakes around it.
+// texts returns how long the recordings were that it got.
+func (s *fakeServer) texts() []time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.got)
+}
+
+// judged returns how many pauses it was asked about.
+func (s *fakeServer) judged() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.judgings
+}
+
+// rig is an engine with fakes around it. It needs the clock of synctest, which
+// goes on only once everything has been done: no test depends on how busy the
+// computer is.
 type rig struct {
 	t        *testing.T
 	mic      *fakeMic
@@ -107,13 +135,14 @@ func newRig(t *testing.T, server *fakeServer) *rig {
 	t.Helper()
 	r := &rig{
 		t:        t,
-		mic:      &fakeMic{audio: make(chan []byte), fail: make(chan error)},
+		mic:      &fakeMic{sounds: make(chan sound), fail: make(chan error)},
 		server:   server,
 		commands: make(chan Command),
 		events:   make(chan Event, 1000),
 		drafts:   make(chan Event, 1000),
 	}
 	in, out := io.Pipe()
+	t.Cleanup(func() { _ = out.Close() })
 	go New(r.mic, server, NewEmitter(out)).Run(t.Context(), r.commands)
 	go func() {
 		lines := json.NewDecoder(in)
@@ -162,12 +191,17 @@ func (r *rig) expectNothing() {
 	}
 }
 
-// say plays audio and waits until the engine has heard it.
+// say plays audio and waits until the engine has dealt with it.
 func (r *rig) say(pcm []byte) {
 	r.t.Helper()
-	r.mic.audio <- pcm
-	r.mic.audio <- nil
-	time.Sleep(30 * time.Millisecond)
+	next := sound{pcm: pcm, heard: make(chan struct{})}
+	select {
+	case r.mic.sounds <- next:
+	case <-time.After(5 * time.Second):
+		r.t.Fatal("nothing is recording")
+	}
+	<-next.heard
+	synctest.Wait()
 }
 
 // expectDraft skips drafts until want comes.
@@ -219,260 +253,289 @@ func noise(level byte, d time.Duration) []byte {
 
 // TestHold checks a hold: everything said until the end comes back as one text.
 func TestHold(t *testing.T) {
-	r := newRig(t, &fakeServer{})
-	r.start(Hold)
-	r.say(noise(20, time.Second))
-	r.commands <- Command{Command: "stop"}
-	r.expect(Event{Event: "state", State: Working})
-	r.say(noise(20, 600*time.Millisecond)) // the last word
-	r.mic.audio <- noise(0, time.Second)
-	r.expect(Event{Event: "text", Text: "text 1"})
-	r.expect(Event{Event: "state", State: Idle})
-	if got := r.server.got[0]; got != 1860*time.Millisecond {
-		t.Errorf("the server got %v", got)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, &fakeServer{})
+		r.start(Hold)
+		r.say(noise(20, time.Second))
+		r.commands <- Command{Command: "stop"}
+		r.expect(Event{Event: "state", State: Working})
+		r.say(noise(20, 600*time.Millisecond)) // the last word
+		r.say(noise(0, time.Second))
+		r.expect(Event{Event: "text", Text: "text 1"})
+		r.expect(Event{Event: "state", State: Idle})
+		if got := r.server.texts()[0]; got != 1860*time.Millisecond {
+			t.Errorf("the server got %v", got)
+		}
+	})
 }
 
 // TestDrafts checks that the words so far are shown during a recording and until
 // its text is there.
 func TestDrafts(t *testing.T) {
-	r := newRig(t, &fakeServer{release: make(chan struct{})})
-	r.start(Hold)
-	r.expectDraft(Event{Event: "draft", ID: 1})
-	r.say(noise(20, time.Second))
-	r.expectDraft(Event{Event: "draft", ID: 1, Text: "500ms"})
-	r.say(noise(20, time.Second))
-	r.expectDraft(Event{Event: "draft", ID: 1, Text: "1s"})
-	r.commands <- Command{Command: "stop"}
-	r.say(noise(0, time.Second))
-	r.expectDraft(Event{Event: "draft", ID: 1, Text: "2.3s", Final: true})
-	close(r.server.release)
-	r.expectDraft(Event{Event: "text", ID: 1, Text: "text 1"})
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, &fakeServer{release: make(chan struct{})})
+		r.start(Hold)
+		r.expectDraft(Event{Event: "draft", ID: 1})
+		r.say(noise(20, time.Second))
+		r.expectDraft(Event{Event: "draft", ID: 1, Text: "500ms"})
+		r.say(noise(20, time.Second))
+		r.expectDraft(Event{Event: "draft", ID: 1, Text: "1.9s"})
+		r.commands <- Command{Command: "stop"}
+		r.say(noise(0, time.Second))
+		r.expectDraft(Event{Event: "draft", ID: 1, Text: "2.3s", Final: true})
+		close(r.server.release)
+		r.expectDraft(Event{Event: "text", ID: 1, Text: "text 1"})
+	})
 }
 
 // TestDraftGoesOn checks that a turn that goes on keeps its draft.
 func TestDraftGoesOn(t *testing.T) {
-	r := newRig(t, &fakeServer{ended: true, release: make(chan struct{})})
-	r.start(HandsFree)
-	r.say(noise(0, time.Second))
-	r.say(append(talking(time.Second), noise(0, 600*time.Millisecond)...))
-	r.say(noise(0, 100*time.Millisecond))
-	r.expectDraft(Event{Event: "draft", ID: 1, Text: "1.8s", Final: true})
-	r.say(talking(time.Second))
-	r.expectDraft(Event{Event: "draft", ID: 1, Text: "1.8s"})
-	r.say(noise(0, 600*time.Millisecond))
-	r.say(noise(0, 100*time.Millisecond))
-	r.expectDraft(Event{Event: "draft", ID: 1, Text: "3.5s", Final: true})
-	close(r.server.release)
-	r.expectDraft(Event{Event: "text", ID: 1, Text: "text 1", Submit: true})
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, &fakeServer{ended: true, release: make(chan struct{})})
+		r.start(HandsFree)
+		r.say(noise(0, time.Second))
+		r.say(append(talking(time.Second), noise(0, 600*time.Millisecond)...))
+		r.say(noise(0, 100*time.Millisecond))
+		r.expectDraft(Event{Event: "draft", ID: 1, Text: "1.8s", Final: true})
+		r.say(talking(time.Second))
+		r.expectDraft(Event{Event: "draft", ID: 1, Text: "1.8s"})
+		r.say(noise(0, 600*time.Millisecond))
+		r.say(noise(0, 100*time.Millisecond))
+		r.expectDraft(Event{Event: "draft", ID: 1, Text: "3.5s", Final: true})
+		close(r.server.release)
+		r.expectDraft(Event{Event: "text", ID: 1, Text: "text 1", Submit: true})
+	})
 }
 
 // TestDiscard checks that a recording can be dropped without touching the text
 // that is on its way.
 func TestDiscard(t *testing.T) {
-	r := newRig(t, &fakeServer{release: make(chan struct{})})
-	r.start(Hold)
-	r.say(noise(20, time.Second))
-	r.commands <- Command{Command: "stop"}
-	r.say(noise(0, time.Second))
-	r.expect(Event{Event: "state", State: Working})
-	r.start(Hold)
-	r.say(noise(20, time.Second))
-	r.commands <- Command{Command: "discard"}
-	r.expect(Event{Event: "state", State: Working})
-	r.expectDraft(Event{Event: "dropped", ID: 2})
-	close(r.server.release)
-	r.expect(Event{Event: "text", Text: "text 1"})
-	r.expect(Event{Event: "state", State: Idle})
-	r.expectDraft(Event{Event: "text", ID: 1, Text: "text 1"})
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, &fakeServer{release: make(chan struct{})})
+		r.start(Hold)
+		r.say(noise(20, time.Second))
+		r.commands <- Command{Command: "stop"}
+		r.say(noise(0, time.Second))
+		r.expect(Event{Event: "state", State: Working})
+		r.start(Hold)
+		r.say(noise(20, time.Second))
+		r.commands <- Command{Command: "discard"}
+		r.expect(Event{Event: "state", State: Working})
+		r.expectDraft(Event{Event: "dropped", ID: 2})
+		close(r.server.release)
+		r.expect(Event{Event: "text", Text: "text 1"})
+		r.expect(Event{Event: "state", State: Idle})
+		r.expectDraft(Event{Event: "text", ID: 1, Text: "text 1"})
+	})
 }
 
 // TestHoldAgain checks that talking again at once gives a second text, and that
 // the first is kept.
 func TestHoldAgain(t *testing.T) {
-	r := newRig(t, &fakeServer{})
-	r.start(Hold)
-	r.say(noise(20, time.Second))
-	r.commands <- Command{Command: "stop"}
-	r.expect(Event{Event: "state", State: Working})
-	r.start(Hold)
-	r.expect(Event{Event: "text", Text: "text 1"})
-	r.say(noise(20, time.Second))
-	r.commands <- Command{Command: "stop"}
-	r.expect(Event{Event: "state", State: Working})
-	r.mic.audio <- noise(0, time.Second)
-	r.expect(Event{Event: "text", Text: "text 2"})
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, &fakeServer{})
+		r.start(Hold)
+		r.say(noise(20, time.Second))
+		r.commands <- Command{Command: "stop"}
+		r.expect(Event{Event: "state", State: Working})
+		r.start(Hold)
+		r.expect(Event{Event: "text", Text: "text 1"})
+		r.say(noise(20, time.Second))
+		r.commands <- Command{Command: "stop"}
+		r.expect(Event{Event: "state", State: Working})
+		r.say(noise(0, time.Second))
+		r.expect(Event{Event: "text", Text: "text 2"})
+	})
 }
 
-// TestSlip checks that a hold too short to say anything does nothing.
+// TestStyle checks that each recording is written in the style it was begun with.
 func TestStyle(t *testing.T) {
-	r := newRig(t, &fakeServer{})
-	for _, want := range []string{"text 1 as-said", "text 2 convey"} {
-		r.commands <- Command{Command: "start", Mode: Hold, Style: wording.Style(want[len("text 1 "):])}
-		r.expect(Event{Event: "state", State: Listening})
-		r.say(noise(20, time.Second))
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, &fakeServer{})
+		for _, want := range []string{"text 1 as-said", "text 2 convey"} {
+			r.commands <- Command{Command: "start", Mode: Hold, Style: wording.Style(want[len("text 1 "):])}
+			r.expect(Event{Event: "state", State: Listening})
+			r.say(noise(20, time.Second))
+			r.commands <- Command{Command: "stop"}
+			r.say(noise(0, time.Second))
+			r.expect(Event{Event: "state", State: Working})
+			r.expect(Event{Event: "text", Text: want})
+			r.expect(Event{Event: "state", State: Idle})
+		}
+	})
+}
+
+// TestSilentHold checks that nothing is sent if nobody talked.
+func TestSilentHold(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, &fakeServer{})
+		r.start(Hold)
+		r.say(noise(20, 40*time.Millisecond)) // the click of the key
+		r.say(noise(0, 2*time.Second))
 		r.commands <- Command{Command: "stop"}
 		r.say(noise(0, time.Second))
 		r.expect(Event{Event: "state", State: Working})
-		r.expect(Event{Event: "text", Text: want})
 		r.expect(Event{Event: "state", State: Idle})
-	}
+		r.expectNothing()
+		r.expectDraft(Event{Event: "dropped", ID: 1})
+	})
 }
 
-func TestSilentHold(t *testing.T) {
-	r := newRig(t, &fakeServer{})
-	r.start(Hold)
-	r.say(noise(20, 40*time.Millisecond)) // the click of the key
-	r.say(noise(0, 2*time.Second))
-	r.commands <- Command{Command: "stop"}
-	r.say(noise(0, time.Second))
-	r.expect(Event{Event: "state", State: Working})
-	r.expect(Event{Event: "state", State: Idle})
-	r.expectNothing()
-	r.expectDraft(Event{Event: "dropped", ID: 1})
-}
-
+// TestSlip checks that a hold too short to say anything does nothing.
 func TestSlip(t *testing.T) {
-	r := newRig(t, &fakeServer{})
-	r.start(Hold)
-	r.mic.audio <- noise(20, 40*time.Millisecond)
-	r.commands <- Command{Command: "stop"}
-	r.expect(Event{Event: "state", State: Working})
-	r.expect(Event{Event: "state", State: Idle})
-	if len(r.server.got) != 0 {
-		t.Error("the slip was sent")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, &fakeServer{})
+		r.start(Hold)
+		r.say(noise(20, 40*time.Millisecond))
+		r.commands <- Command{Command: "stop"}
+		r.expect(Event{Event: "state", State: Working})
+		r.expect(Event{Event: "state", State: Idle})
+		if len(r.server.texts()) != 0 {
+			t.Error("the slip was sent")
+		}
+	})
 }
 
 // TestHandsFree checks that turns end when the server says so, are submitted,
 // and that listening goes on.
 func TestHandsFree(t *testing.T) {
-	r := newRig(t, &fakeServer{ended: true})
-	r.start(HandsFree)
-	r.mic.audio <- noise(0, time.Second)
-	for _, text := range []string{"text 1", "text 2"} {
-		r.mic.audio <- noise(40, time.Second)
-		r.mic.audio <- noise(0, 700*time.Millisecond)
-		r.expect(Event{Event: "text", Text: text, Submit: true})
-	}
-	r.commands <- Command{Command: "stop"}
-	r.expect(Event{Event: "state", State: Idle})
-	r.expectNothing()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, &fakeServer{ended: true})
+		r.start(HandsFree)
+		r.say(noise(0, time.Second))
+		for _, text := range []string{"text 1", "text 2"} {
+			r.say(noise(40, time.Second))
+			r.say(noise(0, 700*time.Millisecond))
+			r.expect(Event{Event: "text", Text: text, Submit: true})
+		}
+		r.commands <- Command{Command: "stop"}
+		r.expect(Event{Event: "state", State: Idle})
+		r.expectNothing()
+	})
 }
 
 // TestHandsFreeGoesOn checks that talking again before the text is there makes
 // one text of it all, unless the turn before was very long.
 func TestHandsFreeGoesOn(t *testing.T) {
-	const pause, gap = 600 * time.Millisecond, 100 * time.Millisecond
-	// What a turn has from before: talking begins with a gap, and is noticed late.
-	lead := turn.DefaultTiming.Preroll - turn.DefaultTiming.Onset - wordGap
-	tests := []struct {
-		name  string
-		first time.Duration
-		want  []time.Duration
-	}{
-		{"a sentence", time.Second, []time.Duration{lead + 2*(time.Second+pause) + gap}},
-		{"a long story", joinable, []time.Duration{lead + joinable + pause, gap + time.Second + pause}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			r := newRig(t, &fakeServer{ended: true, release: make(chan struct{})})
-			r.start(HandsFree)
-			r.say(noise(0, time.Second))
-			for _, talk := range []time.Duration{tt.first, time.Second} {
-				r.say(append(talking(talk), noise(0, pause)...))
-				r.say(noise(0, gap)) // the server has judged the pause
-			}
-			close(r.server.release)
-			for i := range tt.want {
-				r.expect(Event{Event: "text", Text: "text " + string(rune('1'+i)), Submit: true})
-			}
-			r.expectNothing()
-			for i, got := range r.server.got {
-				if diff := (got - tt.want[i]).Abs(); diff > 50*time.Millisecond {
-					t.Errorf("text %d is of %v, want about %v", i+1, got, tt.want[i])
+	synctest.Test(t, func(t *testing.T) {
+		const pause, gap = 600 * time.Millisecond, 100 * time.Millisecond
+		// What a turn has from before: talking begins with a gap, and is noticed late.
+		lead := turn.DefaultTiming.Preroll - turn.DefaultTiming.Onset - wordGap
+		tests := []struct {
+			name  string
+			first time.Duration
+			want  []time.Duration
+		}{
+			{"a sentence", time.Second, []time.Duration{lead + 2*(time.Second+pause) + gap}},
+			{"a long story", joinable, []time.Duration{lead + joinable + pause, gap + time.Second + pause}},
+		}
+		for _, tt := range tests {
+			{
+				r := newRig(t, &fakeServer{ended: true, release: make(chan struct{})})
+				r.start(HandsFree)
+				r.say(noise(0, time.Second))
+				for _, talk := range []time.Duration{tt.first, time.Second} {
+					r.say(append(talking(talk), noise(0, pause)...))
+					r.say(noise(0, gap)) // the server has judged the pause
+				}
+				close(r.server.release)
+				for i := range tt.want {
+					r.expect(Event{Event: "text", Text: "text " + string(rune('1'+i)), Submit: true})
+				}
+				r.expectNothing()
+				for i, got := range r.server.texts() {
+					if diff := (got - tt.want[i]).Abs(); diff > 50*time.Millisecond {
+						t.Errorf("%s: text %d is of %v, want about %v", tt.name, i+1, got, tt.want[i])
+					}
 				}
 			}
-		})
-	}
+		}
+	})
 }
 
 // TestHandsFreeThinking checks that a pause in the middle of a turn, or one the
 // server cannot judge, only ends the turn when it gets long.
 func TestHandsFreeThinking(t *testing.T) {
-	for _, server := range []*fakeServer{{ended: false}, {turnErr: errors.New("no model")}} {
-		r := newRig(t, server)
-		r.start(HandsFree)
-		r.mic.audio <- noise(0, time.Second)
-		r.mic.audio <- noise(40, time.Second)
-		r.mic.audio <- noise(0, 1500*time.Millisecond)
-		r.mic.audio <- noise(40, time.Second)
-		r.expectNothing()
-		r.mic.audio <- noise(0, turn.DefaultTiming.GiveUp+100*time.Millisecond)
-		r.expect(Event{Event: "text", Text: "text 1", Submit: true})
-		if server.judgings < 2 || len(server.got) != 1 {
-			t.Errorf("judged %d times, %d texts", server.judgings, len(server.got))
+	synctest.Test(t, func(t *testing.T) {
+		for _, server := range []*fakeServer{{ended: false}, {turnErr: errors.New("no model")}} {
+			r := newRig(t, server)
+			r.start(HandsFree)
+			r.say(noise(0, time.Second))
+			r.say(noise(40, time.Second))
+			r.say(noise(0, 1500*time.Millisecond))
+			r.say(noise(40, time.Second))
+			r.expectNothing()
+			r.say(noise(0, turn.DefaultTiming.GiveUp+100*time.Millisecond))
+			r.expect(Event{Event: "text", Text: "text 1", Submit: true})
+			if judged, texts := server.judged(), len(server.texts()); judged < 2 || texts != 1 {
+				t.Errorf("judged %d times, %d texts", judged, texts)
+			}
 		}
-	}
+	})
 }
 
 // TestHandsFreeSilence checks that nothing is sent while nobody talks.
 func TestHandsFreeSilence(t *testing.T) {
-	r := newRig(t, &fakeServer{ended: true})
-	r.start(HandsFree)
-	r.mic.audio <- noise(0, 10*time.Second)
-	r.commands <- Command{Command: "stop"}
-	r.expect(Event{Event: "state", State: Idle})
-	if len(r.server.got) != 0 {
-		t.Error("silence was sent")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, &fakeServer{ended: true})
+		r.start(HandsFree)
+		r.say(noise(0, 10*time.Second))
+		r.commands <- Command{Command: "stop"}
+		r.expect(Event{Event: "state", State: Idle})
+		if len(r.server.texts()) != 0 {
+			t.Error("silence was sent")
+		}
+	})
 }
 
 // TestCancel checks that cancelling drops the recording and the work in progress.
 func TestCancel(t *testing.T) {
-	r := newRig(t, &fakeServer{release: make(chan struct{})})
-	r.start(Hold)
-	r.say(noise(20, time.Second))
-	r.commands <- Command{Command: "cancel"}
-	r.expect(Event{Event: "state", State: Idle})
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, &fakeServer{release: make(chan struct{})})
+		r.start(Hold)
+		r.say(noise(20, time.Second))
+		r.commands <- Command{Command: "cancel"}
+		r.expect(Event{Event: "state", State: Idle})
 
-	r.start(Hold)
-	r.say(noise(20, time.Second))
-	r.commands <- Command{Command: "stop"}
-	r.expect(Event{Event: "state", State: Working})
-	r.mic.audio <- noise(0, time.Second)
-	time.Sleep(100 * time.Millisecond) // now the server is working on it
-	r.commands <- Command{Command: "cancel"}
-	r.expect(Event{Event: "state", State: Idle})
-	r.expectNothing()
+		r.start(Hold)
+		r.say(noise(20, time.Second))
+		r.commands <- Command{Command: "stop"}
+		r.expect(Event{Event: "state", State: Working})
+		r.say(noise(0, time.Second))
+		r.commands <- Command{Command: "cancel"}
+		r.expect(Event{Event: "state", State: Idle})
+		r.expectNothing()
 
-	close(r.server.release)
-	r.start(Hold)
-	r.say(noise(20, time.Second))
-	r.commands <- Command{Command: "stop"}
-	r.expect(Event{Event: "state", State: Working})
-	r.mic.audio <- noise(0, time.Second)
-	r.expect(Event{Event: "text", Text: "text 1"})
+		close(r.server.release)
+		r.start(Hold)
+		r.say(noise(20, time.Second))
+		r.commands <- Command{Command: "stop"}
+		r.expect(Event{Event: "state", State: Working})
+		r.say(noise(0, time.Second))
+		r.expect(Event{Event: "text", Text: "text 1"})
+	})
 }
 
 // TestFailures checks that a broken server or microphone is reported once, and
 // that what was said before the microphone broke is kept.
 func TestFailures(t *testing.T) {
-	r := newRig(t, &fakeServer{err: errors.New("speech to text is not working right now")})
-	r.start(Hold)
-	r.mic.audio <- noise(20, time.Second)
-	r.commands <- Command{Command: "stop"}
-	r.expect(Event{Event: "state", State: Working})
-	r.expect(Event{Event: "error", Message: "speech to text is not working right now"})
-	r.expect(Event{Event: "state", State: Idle})
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, &fakeServer{err: errors.New("speech to text is not working right now")})
+		r.start(Hold)
+		r.say(noise(20, time.Second))
+		r.commands <- Command{Command: "stop"}
+		r.expect(Event{Event: "state", State: Working})
+		r.expect(Event{Event: "error", Message: "speech to text is not working right now"})
+		r.expect(Event{Event: "state", State: Idle})
 
-	r = newRig(t, &fakeServer{})
-	r.start(Hold)
-	r.mic.audio <- noise(20, time.Second)
-	r.mic.fail <- errors.New("the microphone stopped")
-	r.expect(Event{Event: "error", Message: "the microphone stopped"})
-	r.expect(Event{Event: "state", State: Working})
-	r.expect(Event{Event: "text", Text: "text 1"})
+		r = newRig(t, &fakeServer{})
+		r.start(Hold)
+		r.say(noise(20, time.Second))
+		r.mic.fail <- errors.New("the microphone stopped")
+		r.expect(Event{Event: "error", Message: "the microphone stopped"})
+		r.expect(Event{Event: "state", State: Working})
+		r.expect(Event{Event: "text", Text: "text 1"})
+	})
 }
 
 // TestProtocol checks the lines that the extension reads and writes.
