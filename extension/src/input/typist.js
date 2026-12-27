@@ -123,8 +123,11 @@ export class Typist {
                 this._clipboard.get_text(CLIPBOARD, (_clipboard, old) =>
                     resolve(() => this._clipboard.set_text(CLIPBOARD, old ?? '')));
             } else {
-                this._clipboard.get_content(CLIPBOARD, types[0], (_clipboard, old) =>
-                    resolve(() => old && this._clipboard.set_content(CLIPBOARD, types[0], old)));
+                this._clipboard.get_content(CLIPBOARD, types[0], (_clipboard, old) => {
+                    // GNOME frees the old content after this call, and crashes if it is used later.
+                    const copy = old && GLib.Bytes.new(old.toArray());
+                    resolve(() => copy && this._clipboard.set_content(CLIPBOARD, types[0], copy));
+                });
             }
         });
     }
