@@ -59,8 +59,8 @@ configure() {
   gsettings set org.gnome.TextEditor restore-session false
   local extensions="$HOME/.local/share/gnome-shell/extensions"
   mkdir -p "$extensions"
-  cp -rT "$HERE/no-overview" "$extensions/no-overview@yap-man"
-  gsettings set org.gnome.shell enabled-extensions "['no-overview@yap-man']"
+  cp -rT "$HERE/shell-extension" "$extensions/test-desktop@yap-man"
+  gsettings set org.gnome.shell enabled-extensions "['test-desktop@yap-man']"
   "$YAP_MAN" install
 }
 

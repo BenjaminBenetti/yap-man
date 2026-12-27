@@ -1,6 +1,0 @@
-{
-  "uuid": "no-overview@yap-man",
-  "name": "No overview",
-  "description": "Starts the test desktop without the overview, so that apps have the keyboard at once.",
-  "shell-version": ["50"]
-}

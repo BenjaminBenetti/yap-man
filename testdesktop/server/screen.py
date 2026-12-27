@@ -17,6 +17,9 @@ CURSOR_HIDDEN = 0
 # Linux input codes of the mouse buttons, by the browser's numbers.
 BUTTONS = {0: 0x110, 1: 0x112, 2: 0x111}
 
+# Where the mouse is until the browser moves it.
+START = (10, 100)
+
 PIPELINE = (
     "pipewiresrc path={node} do-timestamp=true always-copy=true "
     "! video/x-raw,max-framerate=30/1 ! videoconvert ! jpegenc quality=85 "
@@ -33,9 +36,18 @@ class Screen:
         self._bus = Gio.bus_get_sync(Gio.BusType.SESSION)
         self._pressed: set[int] = set()
         self._buttons: set[int] = set()
+        self._pipeline: Gst.Element | None = None
         Gst.init(None)
         threading.Thread(target=GLib.MainLoop().run, daemon=True).start()
 
+        self._open()
+
+    # ===========================================
+    # Session
+    # ===========================================
+
+    def _open(self) -> None:
+        """Asks GNOME for the picture and for control, and starts both."""
         self._control = self._call(REMOTE_DESKTOP, self._root(REMOTE_DESKTOP), "CreateSession")[0]
         control_id = self._property(f"{REMOTE_DESKTOP}.Session", self._control, "SessionId")
         options = {"remote-desktop-session-id": GLib.Variant("s", control_id)}
@@ -48,16 +60,22 @@ class Screen:
             "RecordMonitor",
             GLib.Variant("(sa{sv})", ("", {"cursor-mode": GLib.Variant("u", CURSOR_HIDDEN)})),
         )[0]
-        self._bus.signal_subscribe(
-            SCREEN_CAST,
-            f"{SCREEN_CAST}.Stream",
-            "PipeWireStreamAdded",
-            self._stream,
-            None,
-            Gio.DBusSignalFlags.NONE,
-            lambda *event: self._show(event[5][0]),
-        )
+        self._subscriptions = [
+            self._subscribe(f"{SCREEN_CAST}.Stream", "PipeWireStreamAdded", self._stream, self._show),
+            self._subscribe(f"{REMOTE_DESKTOP}.Session", "Closed", self._control, self._reopen),
+        ]
         self._call(f"{REMOTE_DESKTOP}.Session", self._control, "Start")
+
+    def _reopen(self) -> None:
+        """Starts over after GNOME ended the session, as its button to stop sharing the screen does."""
+        print("GNOME stopped sharing the screen; starting again", flush=True)
+        for subscription in self._subscriptions:
+            self._bus.signal_unsubscribe(subscription)
+        if self._pipeline:
+            self._pipeline.set_state(Gst.State.NULL)
+        self._pressed.clear()
+        self._buttons.clear()
+        self._open()
 
     # ===========================================
     # Input
@@ -101,6 +119,9 @@ class Screen:
         self._pipeline = Gst.parse_launch(PIPELINE.format(node=node))
         self._pipeline.get_by_name("pictures").connect("new-sample", self._picture)
         self._pipeline.set_state(Gst.State.PLAYING)
+        # GNOME ignores the first move, and a click after it would land in the
+        # top left corner.
+        self.move(*START)
 
     def _picture(self, sink: Gst.Element) -> Gst.FlowReturn:
         """Passes one picture on."""
@@ -116,6 +137,18 @@ class Screen:
     def _root(service: str) -> str:
         """Returns the path of a service's main object."""
         return "/" + service.replace(".", "/")
+
+    def _subscribe(self, interface: str, signal: str, path: str, handler: Callable[..., None]) -> int:
+        """Has handler called with the arguments of a signal, on the GLib thread. Returns the subscription."""
+        return self._bus.signal_subscribe(
+            None,
+            interface,
+            signal,
+            path,
+            None,
+            Gio.DBusSignalFlags.NONE,
+            lambda *event: handler(*event[5].unpack()),
+        )
 
     def _call(self, interface: str, path: str, method: str, arguments: GLib.Variant | None = None) -> tuple:
         """Calls a method of GNOME and waits for the answer."""

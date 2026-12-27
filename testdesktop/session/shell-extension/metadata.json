@@ -1,0 +1,6 @@
+{
+  "uuid": "test-desktop@yap-man",
+  "name": "Yap Man test desktop",
+  "description": "Fits GNOME for being used through a web page.",
+  "shell-version": ["50"]
+}
