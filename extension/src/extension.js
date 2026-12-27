@@ -97,7 +97,8 @@ export default class YapManExtension extends Extension {
 
     /** Prepares computer control, which stays off for now. */
     _enableControl() {
-        this._sign = new ControlSign(`${this.path}/icons/yap-man-symbolic.svg`);
+        this._sign = new ControlSign(
+            `${this.path}/icons/yap-man-symbolic.svg`, `${this.path}/icons/yap-man-muted-symbolic.svg`);
         this._ripple = new Ripple();
         const screen = new Screen(() => [this._sign, this._view.actor, this._ripple.actor]);
         this._computer = new Computer({

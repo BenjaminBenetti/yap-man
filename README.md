@@ -81,8 +81,8 @@ how hard it thinks and how fast it runs, from what your account has.
   an app or teach you a game. They stay until it changes them or you click them.
 - **Go on talking while it works**, and it takes that into account. Say "stop",
   and it stops.
-- **Super+Space** mutes the microphone and unmutes it. The agent goes on with its
-  work meanwhile.
+- **Super+Space** mutes the microphone and unmutes it; the sign shows a slash
+  through the logo. The agent goes on with its work meanwhile.
 - **Shift+Super+Space** ends it at once, whatever it is doing. The next time
   starts a new conversation.
 

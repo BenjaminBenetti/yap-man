@@ -80,6 +80,7 @@ export class RemoteControl {
         if (on) {
             this._agent.start();
             this._sign.say('');
+            this._sign.setMuted(false);
             this._sign.showState('starting');
         } else {
             this._agent.stop();
@@ -127,9 +128,16 @@ export class RemoteControl {
      * @param {boolean} isListening - whether anything that is said is heard
      */
     setListening(isListening) {
+        const isMuting = this._isListening && !isListening;
         this._isListening = isListening;
-        if (this._isOn)
-            this._show();
+        if (!this._isOn)
+            return;
+        // Someone who mutes it wants less to look at. The next answer shows again.
+        if (isMuting && this._agentState.state === 'idle') {
+            this._stopTimer();
+            this._sign.say('');
+        }
+        this._show();
     }
 
     /** Stops everything. */
@@ -177,6 +185,7 @@ export class RemoteControl {
     /** Shows what the agent does, or if it does nothing, whether it listens. */
     _show() {
         const {state, tool, label} = this._agentState;
+        this._sign.setMuted(!this._isListening);
         if (state === 'idle')
             this._sign.showState(this._isListening ? 'listening' : 'muted');
         else

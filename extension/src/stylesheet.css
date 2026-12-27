@@ -27,20 +27,20 @@
 }
 .yap-man-control {
     max-width: 620px;
-    padding: 12px 22px 12px 20px;
+    padding: 12px 21px;
     color: #ffffff;
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
     transition-duration: 200ms;
 }
 .yap-man-control-row { spacing: 11px; icon-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); }
-.yap-man-control-tool { color: rgba(255, 255, 255, 0.85); }
+.yap-man-control-tool, .yap-man-control .yap-man-muted { color: rgba(255, 255, 255, 0.88); }
 .yap-man-control-answer { padding: 8px 2px 2px; font-size: 1.1em; }
 .yap-man-control-error { color: #ff8585; }
 .yap-man-light { color: #17171c; text-shadow: 0 0 3px rgba(255, 255, 255, 0.5); }
 .yap-man-light .yap-man-control-row { icon-shadow: none; }
 .yap-man-light .yap-man-listening { color: #d3232a; }
 .yap-man-light .yap-man-working { color: #a56400; }
-.yap-man-light .yap-man-muted { color: #6a6a74; }
+.yap-man-light.yap-man-control .yap-man-muted { color: rgba(20, 20, 28, 0.72); }
 .yap-man-light .yap-man-hint { color: rgba(20, 20, 28, 0.7); }
 .yap-man-light .yap-man-control-tool { color: rgba(20, 20, 28, 0.8); }
 .yap-man-light .yap-man-control-error { color: #c4262b; }

@@ -26,7 +26,7 @@ const ICON_SIZE = 18;
 const LOOKS = {
     starting: {color: 'working', icon: 'content-loading-symbolic', label: 'Getting ready', pulses: true},
     listening: {color: 'listening', label: 'Listening'},
-    muted: {color: 'muted', icon: 'microphone-disabled-symbolic', label: 'Muted · Super+Space to talk'},
+    muted: {color: 'muted', label: ''},
     thinking: {color: 'working', icon: 'content-loading-symbolic', label: 'Thinking', pulses: true},
     answering: {color: 'working', label: 'Answering'},
     using: {color: 'working', icon: 'applications-engineering-symbolic', label: 'Working'},
@@ -50,7 +50,8 @@ const TOOLS = {
 
 /**
  * Shows at the top of the monitor that the computer is being controlled, what the
- * agent is doing, and what it says. The logo has the colors that it has in the top bar.
+ * agent is doing, and what it says. The logo has the colors that it has in the top bar,
+ * and a slash while nobody is heard. When there is nothing else to say, that is all.
  *
  *   ╭──────────────────────────────╮
  *   │ (YM)  ⌨  Typing              │
@@ -61,14 +62,16 @@ export const ControlSign = GObject.registerClass(
 class YapManControlSign extends St.BoxLayout {
     /**
      * @param {string} logo - path of the logo that takes on colors
+     * @param {string} mutedLogo - path of the one with a slash
      */
-    _init(logo) {
+    _init(logo, mutedLogo) {
         super._init({
             visible: false, reactive: false, opacity: 0, style_class: 'yap-man-control',
             orientation: Clutter.Orientation.VERTICAL,
         });
         const row = new St.BoxLayout({style_class: 'yap-man-control-row', x_align: Clutter.ActorAlign.CENTER});
-        this._logo = new St.Icon({gicon: Gio.icon_new_for_string(logo), icon_size: LOGO_SIZE});
+        [this._plainLogo, this._mutedLogo] = [logo, mutedLogo].map(path => Gio.icon_new_for_string(path));
+        this._logo = new St.Icon({gicon: this._plainLogo, icon_size: LOGO_SIZE});
         this._icon = new St.Icon({
             icon_size: ICON_SIZE, y_align: Clutter.ActorAlign.CENTER, style_class: 'yap-man-control-tool',
         });
@@ -101,12 +104,20 @@ class YapManControlSign extends St.BoxLayout {
         this._icon.visible = Boolean(icon);
         this._icon.icon_name = icon ?? null;
         this._label.text = label ?? look.label;
+        this._label.visible = this._label.text !== '';
         if (look !== this._look) {
             this._look = look;
             this._pulse(Boolean(look.pulses));
         }
         this._appear();
         this._place();
+    }
+
+    /**
+     * @param {boolean} isMuted - whether nobody is heard, whatever the agent does
+     */
+    setMuted(isMuted) {
+        this._logo.gicon = isMuted ? this._mutedLogo : this._plainLogo;
     }
 
     /**
