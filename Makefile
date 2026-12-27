@@ -10,7 +10,7 @@ LDFLAGS := -s -w -X github.com/BenjaminBenetti/yap-man/internal/version.Version=
 DIST    ?= dist
 ARCHES  := amd64 arm64
 
-.PHONY: build test lint check-static
+.PHONY: build test lint check-static desktop desktop-stop
 
 ## build: one static binary per processor type, in dist/.
 build:
@@ -32,3 +32,11 @@ check-static:
 		file $(DIST)/yap-man-linux-$$arch | grep -q 'statically linked' \
 			|| { echo "yap-man-linux-$$arch is not static"; exit 1; }; \
 	done; echo "all binaries are static"
+
+## desktop: build yap-man and (re)start it in the test desktop, a GNOME on a web page.
+desktop: build
+	@go build -trimpath -ldflags '$(LDFLAGS)' -o $(DIST)/yap-server ./cmd/yap-server
+	@testdesktop/session/desktop.sh start
+
+desktop-stop:
+	@testdesktop/session/desktop.sh stop

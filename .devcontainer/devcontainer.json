@@ -3,10 +3,17 @@
   "build": { "dockerfile": "Dockerfile" },
   "remoteUser": "vscode",
   "features": {
-    "ghcr.io/devcontainers/features/github-cli:1": {}
+    "ghcr.io/devcontainers/features/common-utils:2": { "username": "vscode" }
   },
+  // For Firefox and GNOME in the test desktop.
+  "runArgs": ["--shm-size=1g", "--security-opt=seccomp=unconfined"],
+  "forwardPorts": [6080],
+  "portsAttributes": { "6080": { "label": "Test desktop" } },
   "postCreateCommand": "bash .devcontainer/setup.sh",
   "customizations": {
+    "fleet": {
+      "browser": { "initialUrl": "http://localhost:6080" }
+    },
     "vscode": {
       "extensions": ["golang.go"]
     }

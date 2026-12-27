@@ -1,0 +1,75 @@
+#!/bin/bash
+# Runs one GNOME session without a screen, and the page that shows it. It ends
+# when GNOME Shell ends. Started by desktop.sh.
+#
+# A dev container has no login manager, so the script runs itself on two buses:
+#
+#   session.sh ─► system bus, with a stand-in for logind ─► session bus ─► GNOME
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+case "${1:-}" in
+  "")
+    exec dbus-run-session -- "${BASH_SOURCE[0]}" system
+    ;;
+  system)
+    export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
+    python3 -m dbusmock --system --template logind > /tmp/yap-desktop/logind.log 2>&1 &
+    exec dbus-run-session -- "${BASH_SOURCE[0]}" desktop
+    ;;
+esac
+
+export XDG_RUNTIME_DIR=/tmp/yap-desktop/run
+install -d -m 700 "$XDG_RUNTIME_DIR"
+export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME NO_AT_BRIDGE=1
+export PULSE_SERVER="unix:$XDG_RUNTIME_DIR/pulse/native"
+
+# wait_for retries a command for 15 seconds.
+wait_for() {
+  for _ in $(seq 75); do
+    "$@" > /dev/null 2>&1 && return
+    sleep 0.2
+  done
+  echo "gave up waiting for: $*" >&2
+  return 1
+}
+
+# start_sound provides the microphone that the page feeds.
+start_sound() {
+  pipewire &
+  wireplumber &
+  pipewire-pulse &
+  wait_for pactl info
+  pactl load-module module-null-sink sink_name=browser sink_properties=device.description=Browser
+  pactl load-module module-remap-source master=browser.monitor source_name=browser_microphone \
+    source_properties=device.description=Browser
+  pactl set-default-source browser_microphone
+}
+
+# configure makes the desktop comfortable to test in, and installs yap-man.
+configure() {
+  gsettings set org.gnome.shell welcome-dialog-last-shown-version 999
+  gsettings set org.gnome.shell favorite-apps \
+    "['org.gnome.TextEditor.desktop', 'org.gnome.Ptyxis.desktop', 'org.mozilla.firefox.desktop', 'org.gnome.Nautilus.desktop']"
+  gsettings set org.gnome.desktop.session idle-delay 0
+  gsettings set org.gnome.desktop.screensaver lock-enabled false
+  gsettings set org.gnome.TextEditor restore-session false
+  local extensions="$HOME/.local/share/gnome-shell/extensions"
+  mkdir -p "$extensions"
+  cp -rT "$HERE/no-overview" "$extensions/no-overview@yap-man"
+  gsettings set org.gnome.shell enabled-extensions "['no-overview@yap-man']"
+  "$YAP_MAN" install
+}
+
+start_sound
+configure
+gnome-shell --headless --virtual-monitor "${YAP_DESKTOP_SIZE:-1600x900}" --wayland-display wayland-yap &
+shell=$!
+export WAYLAND_DISPLAY=wayland-yap
+wait_for gdbus call --session --dest org.gnome.Mutter.ScreenCast \
+  --object-path /org/gnome/Mutter/ScreenCast --method org.freedesktop.DBus.Peer.Ping
+dbus-update-activation-environment WAYLAND_DISPLAY XDG_RUNTIME_DIR XDG_CURRENT_DESKTOP XDG_SESSION_TYPE PULSE_SERVER
+python3 "$HERE/../server/main.py" &
+gnome-text-editor --new-window &
+wait "$shell"
