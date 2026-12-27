@@ -1,4 +1,4 @@
-import {ProgramProcess} from '../engine/programProcess.js';
+import {ProgramProcess, yapMan} from '../engine/programProcess.js';
 
 /**
  * The agent that controls the computer: it is told what to do, and has it done.
@@ -11,20 +11,25 @@ export class Agent {
      * @param {Gio.Settings} options.settings - the extension's settings
      * @param {Function} options.onAct - called with what to do on the screen; returns a
      *     promise of what came of it
+     * @param {Function} options.onPresent - called with a page to show, or none to close it; returns a
+     *     promise of what came of it
+     * @param {Function} options.onAnnotate - like onPresent, for notes beside things on the screen
      * @param {Function} options.onState - called with what it is doing: state, tool and label
      * @param {Function} options.onSay - called with all of what it is saying, so far
      * @param {Function} options.onError - called with a message for the user
      * @param {Function} options.onEnd - called when it cannot go on, with a message for the
      *     user and whether the settings can fix it
      */
-    constructor({settings, onAct, onState, onSay, onError, onEnd}) {
+    constructor({settings, onAct, onPresent, onAnnotate, onState, onSay, onError, onEnd}) {
         this._settings = settings;
         this._onAct = onAct;
+        this._onPresent = onPresent;
+        this._onAnnotate = onAnnotate;
         this._onState = onState;
         this._onSay = onSay;
         this._onError = onError;
         this._onEnd = onEnd;
-        this._process = new ProgramProcess(['agent', 'run'], event => this._handle(event));
+        this._process = new ProgramProcess(yapMan('agent', 'run'), event => this._handle(event));
     }
 
     /** Gets ready, with nothing said yet. */
@@ -34,11 +39,13 @@ export class Agent {
 
     /**
      * @param {string} text - what the user said. It counts at once, also during other work.
+     * @param {object} [screens] - what was on the monitors then: text and pictures
      */
-    prompt(text) {
+    prompt(text, screens) {
         this._process.send({
             command: 'prompt',
             text,
+            screens,
             model: this._settings.get_string('agent-model'),
             effort: this._settings.get_string('agent-effort'),
             speed: this._settings.get_string('agent-speed'),
@@ -62,7 +69,13 @@ export class Agent {
             this._onSay(event.text);
             break;
         case 'act':
-            this._act(event);
+            this._do(event, this._onAct);
+            break;
+        case 'present':
+            this._do(event, this._onPresent);
+            break;
+        case 'annotate':
+            this._do(event, this._onAnnotate);
             break;
         case 'error':
             // An error to do with the setup is the last thing it says.
@@ -77,16 +90,17 @@ export class Agent {
     }
 
     /**
-     * Does something on the screen, and tells the agent what came of it.
+     * Has something done on the screen, and tells the agent what came of it.
      *
-     * @param {object} event - the act event
+     * @param {object} event - the event that asks for it
+     * @param {Function} act - does it
      */
-    async _act({id, request}) {
+    async _do({id, request}, act) {
         let result;
         try {
-            result = await this._onAct(request);
+            result = await act(request);
         } catch (error) {
-            console.error('yap-man: controlling the computer failed', error);
+            console.error('yap-man: what the agent asked for failed', error);
             result = {error: error.message};
         }
         // Nothing to tell if it was stopped meanwhile.

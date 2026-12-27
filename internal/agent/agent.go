@@ -9,9 +9,13 @@ import (
 	"strings"
 )
 
-// computerRequest is the title of the requests that the computer tool makes. See
-// internal/pi/extension/computer.js.
-const computerRequest = "yap-man:computer"
+// desktopRequests are the titles of the requests that our tools make for the
+// desktop, and the events that they become. See internal/pi/extension.
+var desktopRequests = map[string]string{
+	"yap-man:computer": "act",
+	"yap-man:present":  "present",
+	"yap-man:annotate": "annotate",
+}
 
 // provider is what Pi calls OpenAI.
 const provider = "openai"
@@ -108,6 +112,7 @@ func (a *Agent) carryOut(command Command) error {
 	switch command.Command {
 	case "prompt":
 		if stopWords.MatchString(command.Text) {
+			dropPictures(command.Screens.Pictures)
 			return a.stop()
 		}
 		return a.prompt(command)
@@ -134,7 +139,13 @@ func (a *Agent) prompt(command Command) error {
 	}
 	a.chosen = command.Choices
 	// While Pi works, this reaches it after the tool that it is using now.
-	a.requests = append(a.requests, request{"type": "prompt", "message": command.Text, "streamingBehavior": "steer"})
+	next := request{"type": "prompt", "message": command.Text, "streamingBehavior": "steer"}
+	// Without the pictures it can still look for itself.
+	if pictures, err := takePictures(command.Screens.Pictures); err == nil && len(pictures) > 0 {
+		next["message"] = command.Text + "\n\n<screens>\n" + command.Screens.Text + "\n</screens>"
+		next["images"] = pictures
+	}
+	a.requests = append(a.requests, next)
 	return a.sendNext()
 }
 
@@ -158,7 +169,7 @@ func (a *Agent) stop() error {
 		a.harness.Send(request{"type": "abort"}))
 }
 
-// done tells the computer tool what came of its request.
+// done tells a tool what came of its request.
 func (a *Agent) done(id string, result Result) error {
 	reply := struct {
 		Text  string   `json:"text,omitempty"`
@@ -277,11 +288,11 @@ func (a *Agent) update(kind, delta string) {
 	}
 }
 
-// requested passes on a request of the computer tool. Pi waits for an answer to
+// requested passes on a request of one of our tools. Pi waits for an answer to
 // each request to the user, so all others are turned down.
 func (a *Agent) requested(event event) error {
-	if event.Method == "input" && event.Title == computerRequest {
-		a.emitter.Emit(Event{Event: "act", ID: event.ID, Request: json.RawMessage(event.Placeholder)})
+	if name, ok := desktopRequests[event.Title]; ok && event.Method == "input" {
+		a.emitter.Emit(Event{Event: name, ID: event.ID, Request: json.RawMessage(event.Placeholder)})
 		return nil
 	}
 	switch event.Method {

@@ -6,8 +6,14 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {allWindows} from '../glass/backdrop.js';
+import {Glass} from '../glass/glass.js';
+import {monitorInUse} from './monitorInUse.js';
+
 // How far from the top of the monitor.
 const MARGIN = 14;
+
+const RADIUS = 26;
 
 const FADE_MS = 160;
 const PULSE_MS = 700;
@@ -16,14 +22,14 @@ const DIMMED = 90;
 const LOGO_SIZE = 26;
 const ICON_SIZE = 18;
 
-/** What each thing it can be doing looks like: an icon, a color and words. */
+/** What each thing it can be doing looks like: the color of the logo, an icon and words. */
 const LOOKS = {
-    starting: {icon: 'content-loading-symbolic', color: 'thinking', label: 'Getting ready', pulses: true},
-    listening: {icon: 'audio-input-microphone-symbolic', color: 'listening', label: 'Listening'},
-    muted: {icon: 'microphone-disabled-symbolic', color: 'muted', label: 'Not listening'},
-    thinking: {icon: 'content-loading-symbolic', color: 'thinking', label: 'Thinking', pulses: true},
-    answering: {icon: 'user-available-symbolic', color: 'answering', label: 'Answering'},
-    using: {icon: 'applications-engineering-symbolic', color: 'using', label: 'Working'},
+    starting: {color: 'working', icon: 'content-loading-symbolic', label: 'Getting ready', pulses: true},
+    listening: {color: 'listening', label: 'Listening'},
+    muted: {color: 'muted', icon: 'microphone-disabled-symbolic', label: 'Muted · Super+Space to talk'},
+    thinking: {color: 'working', icon: 'content-loading-symbolic', label: 'Thinking', pulses: true},
+    answering: {color: 'working', label: 'Answering'},
+    using: {color: 'working', icon: 'applications-engineering-symbolic', label: 'Working'},
 };
 
 /** The icons of the tools; see internal/agent/tool.go. */
@@ -38,11 +44,13 @@ const TOOLS = {
     write: 'document-edit-symbolic',
     search: 'system-search-symbolic',
     web: 'web-browser-symbolic',
+    present: 'x-office-presentation-symbolic',
+    annotate: 'mail-flag-symbolic',
 };
 
 /**
  * Shows at the top of the monitor that the computer is being controlled, what the
- * agent is doing, and what it says.
+ * agent is doing, and what it says. The logo has the colors that it has in the top bar.
  *
  *   ╭──────────────────────────────╮
  *   │ (YM)  ⌨  Typing              │
@@ -52,7 +60,7 @@ const TOOLS = {
 export const ControlSign = GObject.registerClass(
 class YapManControlSign extends St.BoxLayout {
     /**
-     * @param {string} logo - path of the logo
+     * @param {string} logo - path of the logo that takes on colors
      */
     _init(logo) {
         super._init({
@@ -60,9 +68,12 @@ class YapManControlSign extends St.BoxLayout {
             orientation: Clutter.Orientation.VERTICAL,
         });
         const row = new St.BoxLayout({style_class: 'yap-man-control-row', x_align: Clutter.ActorAlign.CENTER});
-        this._icon = new St.Icon({icon_size: ICON_SIZE, y_align: Clutter.ActorAlign.CENTER});
+        this._logo = new St.Icon({gicon: Gio.icon_new_for_string(logo), icon_size: LOGO_SIZE});
+        this._icon = new St.Icon({
+            icon_size: ICON_SIZE, y_align: Clutter.ActorAlign.CENTER, style_class: 'yap-man-control-tool',
+        });
         this._label = new St.Label({y_align: Clutter.ActorAlign.CENTER});
-        row.add_child(new St.Icon({gicon: Gio.icon_new_for_string(logo), icon_size: LOGO_SIZE}));
+        row.add_child(this._logo);
         row.add_child(this._icon);
         row.add_child(this._label);
         this._answer = new St.Label({style_class: 'yap-man-control-answer', visible: false});
@@ -75,6 +86,7 @@ class YapManControlSign extends St.BoxLayout {
         this.add_child(this._answer);
         this._look = null;
         Main.layoutManager.addTopChrome(this);
+        new Glass(allWindows(), RADIUS).follow(this);
     }
 
     /**
@@ -84,8 +96,10 @@ class YapManControlSign extends St.BoxLayout {
      */
     showState(state, tool, label) {
         const look = LOOKS[state];
-        this._icon.icon_name = TOOLS[tool] ?? look.icon;
-        this._icon.style_class = `yap-man-control-${look.color}`;
+        const icon = TOOLS[tool] ?? look.icon;
+        this._logo.style_class = `yap-man-${look.color}`;
+        this._icon.visible = Boolean(icon);
+        this._icon.icon_name = icon ?? null;
         this._label.text = label ?? look.label;
         if (look !== this._look) {
             this._look = look;
@@ -136,22 +150,20 @@ class YapManControlSign extends St.BoxLayout {
 
     /** Moves to the top of the monitor in use, in the middle. */
     _place() {
-        // It is -1 for a window that is on no monitor.
-        const monitor = global.display.focus_window?.get_monitor() ?? -1;
-        const area = Main.layoutManager.getWorkAreaForMonitor(monitor < 0 ? Main.layoutManager.primaryIndex : monitor);
+        const area = Main.layoutManager.getWorkAreaForMonitor(monitorInUse());
         const [, width] = this.get_preferred_width(-1);
         this.set_position(Math.round(area.x + (area.width - width) / 2), area.y + MARGIN);
     }
 
     /**
-     * @param {boolean} on - whether the icon goes dim and bright again
+     * @param {boolean} on - whether the logo goes dim and bright again
      */
     _pulse(on) {
-        this._icon.remove_all_transitions();
-        this._icon.opacity = 255;
+        this._logo.remove_all_transitions();
+        this._logo.opacity = 255;
         if (!on)
             return;
-        this._icon.ease({
+        this._logo.ease({
             opacity: DIMMED,
             duration: PULSE_MS,
             mode: Clutter.AnimationMode.EASE_IN_OUT_SINE,

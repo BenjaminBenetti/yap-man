@@ -63,6 +63,8 @@ type fakeServer struct {
 	judgings int
 	drafts   int
 	release  chan struct{}
+	// reading holds back drafts until something is sent. What it is, is the draft.
+	reading chan string
 }
 
 // Dictate returns "text 1", "text 2" and so on.
@@ -88,7 +90,18 @@ func (s *fakeServer) Dictate(ctx context.Context, pcm []byte, style wording.Styl
 }
 
 // Draft returns how many seconds of audio it got.
-func (s *fakeServer) Draft(_ context.Context, pcm []byte) (string, error) {
+func (s *fakeServer) Draft(ctx context.Context, pcm []byte) (string, error) {
+	s.mu.Lock()
+	reading := s.reading
+	s.mu.Unlock()
+	if reading != nil {
+		select {
+		case text := <-reading:
+			return text, nil
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.drafts++
@@ -450,6 +463,96 @@ func TestHandsFreeGoesOn(t *testing.T) {
 				}
 			}
 		}
+	})
+}
+
+// afterTurn starts hands-free mode, says something that the server takes its time
+// for, and from then on has drafts wait for the test. Then there is a sound.
+func (r *rig) afterTurn(sound time.Duration) {
+	r.t.Helper()
+	r.start(HandsFree)
+	r.say(noise(0, time.Second))
+	r.say(noise(40, time.Second))
+	r.say(noise(0, 1200*time.Millisecond))
+	r.server.mu.Lock()
+	r.server.reading = make(chan string)
+	r.server.mu.Unlock()
+	r.say(noise(40, sound))
+}
+
+// TestHandsFreeNoise checks that only words are added to the last turn, and that
+// its text waits while nobody knows whether a sound is one.
+func TestHandsFreeNoise(t *testing.T) {
+	const alone, both = 2 * time.Second, 3 * time.Second
+	tests := []struct {
+		name string
+		// drafts are what the server reads in the sound, bit by bit.
+		drafts []string
+		// late is whether the last turn's text is there before they are.
+		late bool
+		want []time.Duration
+	}{
+		{"a cup", []string{"", ""}, false, []time.Duration{alone}},
+		{"a cup, read late", []string{"", ""}, true, []time.Duration{alone}},
+		{"a word", []string{"", "and"}, false, []time.Duration{both}},
+		{"a word, read late", []string{"", "and"}, true, []time.Duration{alone, both}},
+	}
+	for _, tt := range tests {
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t, &fakeServer{ended: true, release: make(chan struct{})})
+			r.afterTurn(300 * time.Millisecond)
+			if tt.late {
+				close(r.server.release)
+				r.expectNothing()
+			}
+			for _, text := range tt.drafts {
+				r.server.reading <- text
+				r.say(noise(0, 400*time.Millisecond))
+			}
+			r.say(noise(0, 700*time.Millisecond)) // the server has judged the pause
+			if !tt.late {
+				close(r.server.release)
+			}
+			r.expect(Event{Event: "text", Text: "text " + string(rune('0'+len(tt.want))), Submit: true})
+			r.expectNothing()
+			got := r.server.texts()
+			if len(got) != len(tt.want) {
+				t.Fatalf("%s: got %v, want about %v", tt.name, got, tt.want)
+			}
+			for i := range got {
+				if diff := (got[i] - tt.want[i]).Abs(); diff > 500*time.Millisecond {
+					t.Errorf("%s: text %d is of %v, want about %v", tt.name, i+1, got[i], tt.want[i])
+				}
+			}
+		})
+	}
+}
+
+// TestHandsFreeDoubt checks that a text does not wait for long while something
+// goes on making a sound without words.
+func TestHandsFreeDoubt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, &fakeServer{ended: true, release: make(chan struct{})})
+		r.afterTurn(300 * time.Millisecond)
+		close(r.server.release)
+		r.say(noise(40, longestDoubt-200*time.Millisecond))
+		r.expectNothing()
+		r.say(noise(40, 200*time.Millisecond))
+		r.expect(Event{Event: "text", Text: "text 1", Submit: true})
+	})
+}
+
+// TestHandsFreeCancel checks that a text that waits is dropped too.
+func TestHandsFreeCancel(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, &fakeServer{ended: true, release: make(chan struct{})})
+		r.afterTurn(300 * time.Millisecond)
+		close(r.server.release)
+		r.expectNothing()
+		r.commands <- Command{Command: "cancel"}
+		r.expect(Event{Event: "state", State: Idle})
+		time.Sleep(2 * longestDoubt)
+		r.expectNothing()
 	})
 }
 

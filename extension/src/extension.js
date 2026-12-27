@@ -4,6 +4,7 @@ import Shell from 'gi://Shell';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {Annotator} from './annotate/annotator.js';
 import {Computer} from './computer/computer.js';
 import {Screen} from './computer/screen.js';
 import {RemoteControl} from './control/remoteControl.js';
@@ -15,9 +16,11 @@ import {takeFromLayouts} from './input/shortcut.js';
 import {SpaceEraser} from './input/spaceEraser.js';
 import {Typist} from './input/typist.js';
 import {VirtualKeyboard} from './input/virtualKeyboard.js';
+import {Presenter} from './present/presenter.js';
 import {ControlSign} from './ui/controlSign.js';
 import {DraftView} from './ui/draftView.js';
 import {Indicator} from './ui/indicator.js';
+import {Ripple} from './ui/ripple.js';
 
 const HANDS_FREE_SHORTCUT = 'hands-free-shortcut';
 const CONTROL_SHORTCUT = 'control-shortcut';
@@ -36,7 +39,10 @@ export default class YapManExtension extends Extension {
             // The agent needs no clean text, and has it sooner without.
             getWording: () => this._control.isOn ? 'as-said' : this._settings.get_string('wording'),
             onText: (text, submit) => this._take(text, submit),
-            onDraft: (id, text, isFinal) => this._view.setDraft(id, text, isFinal),
+            onDraft: (id, text, isFinal) => {
+                this._view.setDraft(id, text, isFinal);
+                this._control.expect(isFinal);
+            },
             onDraftEnd: id => this._view.removeDraft(id),
             onLevel: level => this._view.hear(level),
             onState: (state, handsFree) => this._showState(state, handsFree),
@@ -65,8 +71,14 @@ export default class YapManExtension extends Extension {
         this._holdKey = null;
         this._control.destroy();
         this._control = null;
+        this._annotator.destroy();
+        this._annotator = null;
+        this._presenter.destroy();
+        this._presenter = null;
         this._computer.destroy();
         this._computer = null;
+        this._ripple.destroy();
+        this._ripple = null;
         this._sign.destroy();
         this._sign = null;
         this._dictation.destroy();
@@ -85,15 +97,23 @@ export default class YapManExtension extends Extension {
 
     /** Prepares computer control, which stays off for now. */
     _enableControl() {
-        this._sign = new ControlSign(`${this.path}/icons/yap-man.svg`);
+        this._sign = new ControlSign(`${this.path}/icons/yap-man-symbolic.svg`);
+        this._ripple = new Ripple();
+        const screen = new Screen(() => [this._sign, this._view.actor, this._ripple.actor]);
         this._computer = new Computer({
             keyboard: this._keyboard,
             typist: this._typist,
-            screen: new Screen(() => [this._sign, this._view.actor]),
+            screen,
+            onPress: place => this._ripple.show(place),
         });
+        const viewer = `${this.path}/present/viewer.js`;
+        this._presenter = new Presenter(viewer, event => this._computer.isMine(event));
+        this._annotator = new Annotator(viewer, (thing, monitor) => screen.toArea(thing, monitor));
         this._control = new RemoteControl({
             settings: this._settings,
             computer: this._computer,
+            presenter: this._presenter,
+            annotator: this._annotator,
             sign: this._sign,
             onToggle: on => {
                 // What was being said was for whoever listened before.

@@ -4,11 +4,12 @@
 //	GNOME extension            yap-man                    Pi
 //	  prompt, stop  ─────────►  Agent  ── commands ──►  model and tools
 //	  state, say    ◄─────────         ◄── events ────
-//	  act           ◄─────────         ◄── computer ──  a tool of ours
+//	  act, present,
+//	  annotate      ◄─────────         ◄── request ───  a tool of ours
 //	  done          ─────────►         ── result ────►
 //
-// The desktop does what the computer tool asks for, because only GNOME itself
-// can take pictures of the screen and move the mouse.
+// The desktop does what these tools ask for, because only GNOME itself can take
+// pictures of the screen, move the mouse and put something on top of the apps.
 package agent
 
 import (
@@ -34,15 +35,25 @@ type Command struct {
 	// Text is what the user said; with a prompt.
 	Text string `json:"text,omitempty"`
 	Choices
-	// ID is that of the act event that is done.
+	// Screens are what the user saw when they said it.
+	Screens Screens `json:"screens"`
+	// ID is that of the act, present or annotate event that is done.
 	ID string `json:"id,omitempty"`
 	// Result is how that went.
 	Result Result `json:"result"`
 }
 
-// Result is what came of an act event.
+// Screens are pictures of the monitors.
+type Screens struct {
+	// Text says what they are of, for the model.
+	Text string `json:"text,omitempty"`
+	// Pictures are the paths of PNG files, which are deleted once they are read.
+	Pictures []string `json:"pictures,omitempty"`
+}
+
+// Result is what came of an act, present or annotate event.
 type Result struct {
-	// Text says what is on the screen, for the model.
+	// Text says what is on the screen now, for the model.
 	Text string `json:"text,omitempty"`
 	// Error is what did not work.
 	Error string `json:"error,omitempty"`
@@ -63,7 +74,7 @@ const (
 
 // Event is one line to the desktop.
 type Event struct {
-	// Event is "state", "say", "act" or "error".
+	// Event is "state", "say", "act", "present", "annotate" or "error".
 	Event string `json:"event"`
 	State State  `json:"state,omitempty"`
 	// Tool is what kind of tool is in use, and Label says what for.
@@ -71,7 +82,7 @@ type Event struct {
 	Label string `json:"label,omitempty"`
 	// Text is all of what the agent is saying, so far.
 	Text string `json:"text,omitempty"`
-	// ID is for the done command, and Request is what the computer tool was given.
+	// ID is for the done command, and Request is what the tool was given.
 	ID      string          `json:"id,omitempty"`
 	Request json.RawMessage `json:"request,omitempty"`
 	// Message says what went wrong, worded for the user.

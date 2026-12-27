@@ -16,13 +16,17 @@ export class RemoteControl {
      * @param {object} options - what it uses, and where to report to
      * @param {Gio.Settings} options.settings - the extension's settings
      * @param {Computer} options.computer - does what the agent asks for
+     * @param {Presenter} options.presenter - shows pages that the agent wrote
+     * @param {Annotator} options.annotator - shows notes beside things on the screen
      * @param {ControlSign} options.sign - shows what goes on
      * @param {Function} options.onToggle - called when it was turned on or off
      * @param {Function} options.onFailure - called when it cannot go on, with a message for
      *     the user and whether the settings can fix it
      */
-    constructor({settings, computer, sign, onToggle, onFailure}) {
+    constructor({settings, computer, presenter, annotator, sign, onToggle, onFailure}) {
         this._computer = computer;
+        this._presenter = presenter;
+        this._annotator = annotator;
         this._sign = sign;
         this._onToggle = onToggle;
         this._onFailure = onFailure;
@@ -33,6 +37,13 @@ export class RemoteControl {
         this._agent = new Agent({
             settings,
             onAct: request => computer.perform(request),
+            onPresent: page => {
+                // The page would cover what they are about.
+                if (page.html)
+                    annotator.clear();
+                return presenter.present(page);
+            },
+            onAnnotate: request => annotator.annotate(request),
             onState: state => this._showAgent(state),
             onSay: text => this._sign.say(text),
             onError: message => this._sign.say(message, true),
@@ -65,6 +76,7 @@ export class RemoteControl {
         this._isOn = on;
         this._stopTimer();
         this._agentState = {state: 'idle'};
+        this._screens = null;
         if (on) {
             this._agent.start();
             this._sign.say('');
@@ -72,18 +84,43 @@ export class RemoteControl {
         } else {
             this._agent.stop();
             this._computer.stop();
+            this._annotator.stop();
+            this._presenter.stop();
             this._sign.dismiss();
         }
         this._onToggle(on);
     }
 
     /**
+     * Looks at the screens as soon as someone is done talking, because it takes a
+     * while until the text is there.
+     *
+     * @param {boolean} isDone - whether they are, or go on talking
+     */
+    expect(isDone) {
+        if (!this._isOn)
+            return;
+        if (!isDone)
+            this._screens = null;
+        else
+            this._screens ??= this._look();
+    }
+
+    /**
      * @param {string} text - what the user said
      */
-    hear(text) {
+    async hear(text) {
         this._stopTimer();
         this._sign.say('');
-        this._agent.prompt(text);
+        const looking = this._screens ?? this._look();
+        this._screens = null;
+        const screens = await looking;
+        if (!this._isOn)
+            return;
+        // While it works, it may be about to use a place in the picture before.
+        if (this._agentState.state === 'idle')
+            this._computer.startOver();
+        this._agent.prompt(text, screens);
     }
 
     /**
@@ -100,6 +137,19 @@ export class RemoteControl {
         this._stopTimer();
         this._isOn = false;
         this._agent.stop();
+    }
+
+    /**
+     * @returns {Promise<object|undefined>} what is on the screens; nothing if that did not work, as
+     *     the agent can still look for itself
+     */
+    async _look() {
+        try {
+            return await this._computer.lookAround();
+        } catch (error) {
+            console.error('yap-man: looking at the screens failed', error);
+            return undefined;
+        }
     }
 
     // ===========================================

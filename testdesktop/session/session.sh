@@ -14,6 +14,9 @@ export PATH="$HERE/bin:$PATH"
 export XDG_RUNTIME_DIR=/tmp/yap-desktop/run
 install -d -m 700 "$XDG_RUNTIME_DIR"
 export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME NO_AT_BRIDGE=1
+# The pages that the agent shows are in a sandbox, which does not work in another
+# one: the container.
+export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
 
 case "${1:-}" in
   "")

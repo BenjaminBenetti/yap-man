@@ -14,8 +14,11 @@ export function registerSharpness(pi) {
     const sharpen = part => part.type === "input_image" ? {...part, detail: "original"} : part;
     return {
       ...payload,
-      input: payload.input.map(item =>
-        Array.isArray(item.output) ? {...item, output: item.output.map(sharpen)} : item),
+      input: payload.input.map(item => {
+        // The screenshots of a tool, and those that come with what the person says.
+        const field = Array.isArray(item.output) ? "output" : "content";
+        return Array.isArray(item[field]) ? {...item, [field]: item[field].map(sharpen)} : item;
+      }),
     };
   });
 }

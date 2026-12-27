@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/BenjaminBenetti/yap-man/internal/audio"
+	"github.com/BenjaminBenetti/yap-man/internal/draft"
 	"github.com/BenjaminBenetti/yap-man/internal/turn"
 	"github.com/BenjaminBenetti/yap-man/internal/wording"
 )
@@ -20,6 +21,10 @@ const (
 	longestHold = 10 * time.Minute
 	// levelEvery is how many pieces of audio there are to each level event.
 	levelEvery = 3
+	// noiseQuiet is the quiet after a sound that says it is over.
+	noiseQuiet = 300 * time.Millisecond
+	// longestDoubt is how long a text waits for whether a sound is talking.
+	longestDoubt = 2 * time.Second
 	// joinable is the longest turn that what is said next is still added to. It
 	// leaves room below the longest turn, or talk without end would never be sent.
 	joinable = 4 * time.Minute
@@ -75,6 +80,11 @@ type session struct {
 	said *utterance
 	// sent is the last turn while its text has not arrived.
 	sent *job
+	// unsure is set while there is a sound and sent is on its way: someone goes on
+	// talking, or puts down a cup.
+	unsure bool
+	// ready hands over the text of sent, which came while that was unsure.
+	ready func()
 }
 
 // job is one recording for the server to turn into text.
@@ -146,8 +156,9 @@ func (e *Engine) carryOut(ctx context.Context, command Command) {
 		if e.session != nil {
 			e.drop(e.session.said)
 		}
-		e.end()
+		// First, or ending could still hand over a text.
 		e.cancelJobs()
+		e.end()
 		e.jobsCtx, e.cancelJobs = context.WithCancel(ctx)
 	}
 }
@@ -207,21 +218,68 @@ func (e *Engine) hear(ctx context.Context, from *session, pcm []byte) {
 func (e *Engine) hearTurn(ctx context.Context, from *session, pcm []byte) {
 	switch from.turns.Feed(pcm) {
 	case turn.Started:
-		if !e.takeBack(from) {
+		from.unsure = from.sent != nil
+		if from.unsure {
+			from.said = e.openUnheard()
+		} else {
 			from.said = e.open()
 		}
 		from.talking = true
 		from.turnID++
 	case turn.Paused:
-		e.judge(ctx, from)
+		if !from.unsure {
+			e.judge(ctx, from)
+		}
 	case turn.Ended:
 		e.finishTurn(from)
 	case turn.Nothing:
 	}
 }
 
-// takeBack makes the last turn part of the one that just began, if its text has
-// not arrived yet: they only paused, and went on with what they were saying. It
+// weigh decides whether a sound is someone who goes on talking, now that the
+// server has read some of it. Until then the last text is still worked on.
+//
+//	sound ─► words? ─ yes ─► goOn: both become one text
+//	                └ none, and quiet again ─► ignore: it was a cup
+func (e *Engine) weigh(from *session, read *draft.Request) {
+	quiet := from.turns.Quiet()
+	switch {
+	case from.said.draft.Text() != "":
+		e.goOn(from)
+	case quiet >= noiseQuiet && read.Covers(len(from.turns.Turn())-audio.Bytes(quiet)):
+		e.ignore(from)
+	}
+}
+
+// goOn takes a sound for talking.
+func (e *Engine) goOn(from *session) {
+	from.unsure = false
+	if !e.takeBack(from) {
+		e.reveal(from.said)
+	}
+	e.handOver(from)
+}
+
+// ignore drops a sound that was no talking.
+func (e *Engine) ignore(from *session) {
+	from.unsure = false
+	from.talking = false
+	from.turns.Finish()
+	e.drop(from.said)
+	from.said = nil
+	e.handOver(from)
+}
+
+// handOver lets go of a text that was held back, if there is one.
+func (e *Engine) handOver(from *session) {
+	if ready := from.ready; ready != nil {
+		from.ready = nil
+		ready()
+	}
+}
+
+// takeBack makes the last turn part of the one in progress, if its text has not
+// arrived yet: they only paused, and went on with what they were saying. It
 // reports whether it did.
 //
 //	"with the flooring" ─ pause ─► sent ─┐ dropped
@@ -234,6 +292,7 @@ func (e *Engine) takeBack(from *session) bool {
 	}
 	sent.drop()
 	from.turns.Continue(sent.pcm)
+	e.drop(from.said)
 	from.said, sent.said = sent.said, nil
 	from.said.final = false
 	e.showDraft(from.said)
@@ -268,6 +327,10 @@ func (e *Engine) judge(ctx context.Context, from *session) {
 
 // finishTurn sends what was said in a turn, and listens for the next one.
 func (e *Engine) finishTurn(from *session) {
+	if from.unsure {
+		// Nobody could tell. Taking a noise for talking only costs time.
+		e.goOn(from)
+	}
 	from.talking = false
 	sent := &job{pcm: from.turns.Finish(), style: from.style, submit: true, said: from.said}
 	from.said = nil
@@ -314,9 +377,10 @@ func (e *Engine) finishHold(from *session) {
 
 // end closes the microphone and drops the recording.
 func (e *Engine) end() {
-	if e.session != nil {
-		e.session.stop()
+	if ended := e.session; ended != nil {
+		ended.stop()
 		e.session = nil
+		e.handOver(ended)
 	}
 }
 
@@ -373,9 +437,32 @@ func (e *Engine) work(ctx context.Context) {
 			if err == nil {
 				text, err = e.server.Dictate(next.ctx, next.pcm, next.style)
 			}
-			e.send(ctx, func() { e.finished(next, text, err) })
+			e.send(ctx, func() {
+				if !e.holdBack(ctx, next, text, err) {
+					e.finished(next, text, err)
+				}
+			})
 		}
 	}
+}
+
+// holdBack keeps a text while a sound may still become a part of it, and reports
+// whether it does.
+func (e *Engine) holdBack(ctx context.Context, done *job, text string, err error) bool {
+	from := e.session
+	if from == nil || !from.unsure || from.sent != done || err != nil {
+		return false
+	}
+	from.ready = func() { e.finished(done, text, nil) }
+	time.AfterFunc(longestDoubt, func() {
+		e.send(ctx, func() {
+			if from.unsure && from.sent == done {
+				from.unsure = false
+				e.handOver(from)
+			}
+		})
+	})
+	return true
 }
 
 // finished hands over the text of one recording.

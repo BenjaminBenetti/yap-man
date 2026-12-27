@@ -23,6 +23,8 @@ browser                              dev container
 - Your own desktop may take some keys for itself, so the page has buttons for
   Super+Space and Shift+Super+Space.
 - Computer control works too. Its ChatGPT login is kept in the dev container.
+- There is no graphics card, so GNOME leaves out animations such as those of the
+  glass and of the agent's clicks.
 - The dev container is Fedora 44, for its GNOME version. Running `make desktop`
   again is the equivalent of logging out and in, and the page reconnects by
   itself.

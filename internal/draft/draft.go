@@ -45,6 +45,11 @@ type Request struct {
 	settles bool
 }
 
+// Covers reports whether the request holds the first length bytes of the recording.
+func (r *Request) Covers(length int) bool {
+	return r.end >= length
+}
+
 // Next returns what to ask about now, or nil if there is nothing new or the last
 // request is still open. quiet is how long it has been quiet at the end.
 func (d *Draft) Next(recording []byte, quiet time.Duration) *Request {

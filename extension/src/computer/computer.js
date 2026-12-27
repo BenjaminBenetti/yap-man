@@ -35,25 +35,34 @@ export class Computer {
      * @param {VirtualKeyboard} options.keyboard - presses keys
      * @param {Typist} options.typist - types text
      * @param {Screen} options.screen - takes pictures
+     * @param {Function} options.onPress - called with the place where a mouse button goes down
      */
-    constructor({keyboard, typist, screen}) {
+    constructor({keyboard, typist, screen, onPress}) {
         this._keyboard = keyboard;
         this._typist = typist;
         this._screen = screen;
         this._waiter = new Waiter();
-        this._mouse = new Mouse(ms => this._waiter.wait(ms));
+        this._mouse = new Mouse(ms => this._waiter.wait(ms), onPress);
+    }
+
+    /**
+     * @param {Clutter.Event} event - a mouse button that went down
+     * @returns {boolean} whether it was the agent, and not a person
+     */
+    isMine(event) {
+        return this._mouse.isMine(event);
     }
 
     /**
      * Does some actions, then looks. If one does not work, the ones after it are
      * left out. See internal/pi/extension/computer.js for what there is.
      *
-     * @param {object} request - the actions, and what to look at: monitor and zoom
+     * @param {object} request - the actions, the monitor they are on and to look at, and zoom
      * @returns {Promise<object|null>} what came of it: text, error and screenshot; null if stopped
      */
     async perform({actions = [], monitor, zoom}) {
         try {
-            const error = await this._doAll(actions);
+            const error = await this._doAll(actions, monitor);
             if (actions.length > 0)
                 await this._waiter.wait(SETTLE_MS);
             const {path, text} = await this._screen.take({monitor, zoom});
@@ -63,6 +72,21 @@ export class Computer {
                 return null;
             throw error;
         }
+    }
+
+    /**
+     * Looks at everything there is, for the agent to know what someone talks about.
+     *
+     * @returns {Promise<{text: string, pictures: string[]}>} what the pictures are of, and their files
+     */
+    async lookAround() {
+        const {text, paths} = await this._screen.takeAll();
+        return {text: `${text}\n${Apps.describeWindows()}`, pictures: paths};
+    }
+
+    /** Expects the next places to be in the pictures of lookAround, and not in earlier ones. */
+    startOver() {
+        this._screen.forget();
     }
 
     /** Drops what it is doing. */
@@ -78,14 +102,16 @@ export class Computer {
 
     /**
      * @param {object[]} actions - what to do, in order
+     * @param {number} [monitor] - where the places in them are
      * @returns {Promise<string|undefined>} what did not work
      */
-    async _doAll(actions) {
+    async _doAll(actions, monitor) {
+        const toStage = (x, y) => this._screen.toStage(x, y, monitor);
         for (const [index, action] of actions.entries()) {
             if (index > 0)
                 await this._waiter.wait(BETWEEN_MS);
             try {
-                await this._do(action);
+                await this._do(action, toStage);
             } catch (error) {
                 if (error instanceof Stopped)
                     throw error;
@@ -97,22 +123,22 @@ export class Computer {
 
     /**
      * @param {object} action - one action
+     * @param {Function} toStage - finds a place in a picture on the stage
      */
-    async _do(action) {
+    async _do(action, toStage) {
         if (action.type in CLICKS) {
-            await this._mouse.click(this._screen.toStage(action.x, action.y), ...CLICKS[action.type]);
+            await this._mouse.click(toStage(action.x, action.y), ...CLICKS[action.type]);
             return;
         }
         switch (action.type) {
         case 'move':
-            this._mouse.move(this._screen.toStage(action.x, action.y));
+            await this._mouse.move(toStage(action.x, action.y));
             break;
         case 'drag':
-            await this._mouse.drag(this._screen.toStage(action.x, action.y),
-                this._screen.toStage(action.to_x, action.to_y));
+            await this._mouse.drag(toStage(action.x, action.y), toStage(action.to_x, action.to_y));
             break;
         case 'scroll':
-            await this._mouse.scroll(this._screen.toStage(action.x, action.y), action.direction ?? 'down',
+            await this._mouse.scroll(toStage(action.x, action.y), action.direction ?? 'down',
                 Math.min(Math.max(Math.round(action.amount ?? NOTCHES), 1), MOST_NOTCHES));
             break;
         case 'type':

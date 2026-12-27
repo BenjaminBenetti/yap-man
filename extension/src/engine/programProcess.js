@@ -4,19 +4,29 @@ import GLib from 'gi://GLib';
 import {PROGRAM} from './program.js';
 
 /**
- * Runs a command of the yap-man program and exchanges JSON lines with it:
+ * Prepares a command of the yap-man program:
  *
  *   engine:     records and talks to the server; see internal/engine/protocol.go
  *   agent run:  controls the computer; see internal/agent/protocol.go
+ *
+ * @param {...string} args - the command
+ * @returns {Function} starts it, for a ProgramProcess
  */
+export function yapMan(...args) {
+    return () => Gio.Subprocess.new([PROGRAM, ...args],
+        Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE);
+}
+
+/** Runs a program and exchanges JSON lines with it. */
 export class ProgramProcess {
     /**
-     * @param {string[]} args - the command
+     * @param {Function} launch - starts the program and returns its Gio.Subprocess, with pipes
+     *     for its input and output
      * @param {Function} onEvent - called with each event from the program, and with an "ended"
      *     event if it ends by itself
      */
-    constructor(args, onEvent) {
-        this._args = args;
+    constructor(launch, onEvent) {
+        this._launch = launch;
         this._onEvent = onEvent;
     }
 
@@ -65,8 +75,7 @@ export class ProgramProcess {
 
     /** Starts the program and begins reading its events. */
     _start() {
-        this._process = Gio.Subprocess.new([PROGRAM, ...this._args],
-            Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE);
+        this._process = this._launch();
         this._input = this._process.get_stdin_pipe();
         this._cancellable = new Gio.Cancellable();
         const output = new Gio.DataInputStream({

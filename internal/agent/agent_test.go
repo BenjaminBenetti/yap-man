@@ -150,6 +150,39 @@ func TestPromptChoosesFirst(t *testing.T) {
 	d.sends(map[string]any{"type": "prompt", "message": "Again."})
 }
 
+// TestPromptWithScreens sends pictures of the monitors along, and does without
+// them if they are not there.
+func TestPromptWithScreens(t *testing.T) {
+	paths := []string{filepath.Join(t.TempDir(), "1.png"), filepath.Join(t.TempDir(), "2.png")}
+	for _, path := range paths {
+		var file bytes.Buffer
+		if err := png.Encode(&file, image.NewGray(image.Rect(0, 0, 9, 9))); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, file.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d := start(t)
+	command := Command{Command: "prompt", Text: "Close that.", Screens: Screens{Text: "Two monitors.", Pictures: paths}}
+	d.commands <- command
+	got := d.sends(map[string]any{"type": "prompt", "message": "Close that.\n\n<screens>\nTwo monitors.\n</screens>"})
+	images, _ := got["images"].([]any)
+	if len(images) != 2 || images[0].(map[string]any)["type"] != "image" {
+		t.Errorf("got %v", images)
+	}
+	d.happens(accepted)
+	for _, path := range paths {
+		if _, err := os.Stat(path); err == nil {
+			t.Errorf("%s is still there", path)
+		}
+	}
+	d.commands <- command
+	if got := d.sends(map[string]any{"type": "prompt", "message": "Close that."}); got["images"] != nil {
+		t.Errorf("got %v", got)
+	}
+}
+
 // TestStop drops everything at once, by the button or by voice.
 func TestStop(t *testing.T) {
 	for _, command := range []Command{
@@ -255,6 +288,19 @@ func TestComputer(t *testing.T) {
 	}
 }
 
+// TestPresent passes a page or notes on, and what came of showing them back.
+func TestPresent(t *testing.T) {
+	for _, event := range []string{"present", "annotate"} {
+		d := start(t)
+		go func() {
+			d.pi.events <- `{"type": "extension_ui_request", "id": "7", "method": "input", "title": "yap-man:` + event + `", "placeholder": "{\"html\":\"<p>Hi\"}"}`
+		}()
+		d.shows(`{"event":"` + event + `","id":"7","request":{"html":"\u003cp\u003eHi"}}`)
+		d.commands <- Command{Command: "done", ID: "7", Result: Result{Text: "It shows."}}
+		d.sends(map[string]any{"type": "extension_ui_response", "id": "7", "value": `{"text":"It shows."}`})
+	}
+}
+
 // TestOtherRequests turns down what nobody can answer, or Pi would wait forever.
 func TestOtherRequests(t *testing.T) {
 	d := start(t)
@@ -291,6 +337,9 @@ func TestDescribe(t *testing.T) {
 		{"computer", `{"actions": [{"type": "wait"}]}`, Wait, "Waiting"},
 		{"read", `{"path": "/home/ben/notes.txt"}`, Read, "Reading notes.txt"},
 		{"web_search", `{"query": "` + strings.Repeat("ä", 100) + `"}`, Web, "Searching the web: " + strings.Repeat("ä", 50) + "…"},
+		{"present", `{"html": "<h1>Hi</h1>"}`, Present, "Preparing a page"},
+		{"annotate", `{"notes": [{"html": "Hi", "x": 1, "y": 2}]}`, Notes, "Adding notes"},
+		{"annotate", `{"notes": []}`, Notes, "Removing the notes"},
 		{"new_tool", `[1]`, Unknown, "Using new tool"},
 	} {
 		tool, label := describe(test.name, json.RawMessage(test.args))

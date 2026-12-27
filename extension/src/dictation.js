@@ -1,11 +1,12 @@
-import {ProgramProcess} from './engine/programProcess.js';
+import {ProgramProcess, yapMan} from './engine/programProcess.js';
 
 /**
  * Keeps track of what is being dictated and how, and passes finished text on.
  *
  *   hold:        prepareHold ─► startHold ─► listening ─► finishHold ─► working ─► onText
  *                            └► giveUpHold
- *   hands-free:  toggleHandsFree ─► listening ─► onText, onText... ─► toggleHandsFree
+ *   hands-free:  toggleHandsFree ─► listening ─► onText, onText... ─► toggleHandsFree,
+ *                which drops what has not become a text yet
  */
 export class Dictation {
     /**
@@ -33,7 +34,7 @@ export class Dictation {
         this._heldBack = [];
         this._isCancelling = false;
         this._lastDropped = 0;
-        this._engine = new ProgramProcess(['engine'], event => this._handle(event));
+        this._engine = new ProgramProcess(yapMan('engine'), event => this._handle(event));
     }
 
     /**
@@ -78,17 +79,19 @@ export class Dictation {
     }
 
     /**
-     * @param {boolean} on - whether to listen without a key being held
+     * @param {boolean} on - whether to listen without a key being held. Turning it off drops
+     *     what was being said, in case it was turned on by accident.
      */
     setHandsFree(on) {
         if (on === this._handsFree)
             return;
         this.giveUpHold();
-        this._handsFree = on;
-        if (on)
+        if (on) {
+            this._handsFree = true;
             this._start('hands-free');
-        else
-            this._engine.send({command: 'stop'});
+        } else {
+            this.cancel();
+        }
         this._onState(this._state, on);
     }
 

@@ -11,8 +11,9 @@ from gi.repository import Gio, GLib, Gst  # noqa: E402
 SCREEN_CAST = "org.gnome.Mutter.ScreenCast"
 REMOTE_DESKTOP = "org.gnome.Mutter.RemoteDesktop"
 
-# The browser draws its own pointer, which has no delay.
-CURSOR_HIDDEN = 0
+# The browser draws its own pointer too, which has no delay. This one shows where
+# the agent moves it.
+CURSOR_EMBEDDED = 1
 
 # Linux input codes of the mouse buttons, by the browser's numbers.
 BUTTONS = {0: 0x110, 1: 0x112, 2: 0x111}
@@ -61,7 +62,7 @@ class Screen:
             f"{SCREEN_CAST}.Session",
             cast,
             "RecordMonitor",
-            GLib.Variant("(sa{sv})", ("", {"cursor-mode": GLib.Variant("u", CURSOR_HIDDEN)})),
+            GLib.Variant("(sa{sv})", ("", {"cursor-mode": GLib.Variant("u", CURSOR_EMBEDDED)})),
         )[0]
         self._subscriptions = [
             self._subscribe(f"{SCREEN_CAST}.Stream", "PipeWireStreamAdded", self._stream, self._show),

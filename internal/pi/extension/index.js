@@ -2,10 +2,14 @@
  * What yap-man adds to Pi: tools for the desktop and the web, and how fast to answer.
  *
  *   model ─► Pi ─► computer ─► yap-man ─► GNOME      looks, clicks, types
+ *              ├─► present ──► yap-man ─► GNOME      shows a page
+ *              ├─► annotate ─► yap-man ─► GNOME      puts notes beside things
  *              └─► web_search ─► OpenAI              looks something up
  */
+import {registerAnnotate} from "./annotate.js";
 import {registerComputer} from "./computer.js";
 import {registerForgetting} from "./forgetting.js";
+import {registerPresent} from "./present.js";
 import {registerSharpness} from "./sharpness.js";
 import {registerSpeed} from "./speed.js";
 import {registerWebSearch} from "./web-search.js";
@@ -16,6 +20,8 @@ import {registerWebSearch} from "./web-search.js";
 export default function yapMan(pi) {
   const speed = registerSpeed(pi);
   registerComputer(pi);
+  registerPresent(pi);
+  registerAnnotate(pi);
   registerForgetting(pi);
   registerSharpness(pi);
   registerWebSearch(pi, speed);

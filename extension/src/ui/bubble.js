@@ -6,8 +6,14 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {allWindows} from '../glass/backdrop.js';
+import {Glass} from '../glass/glass.js';
+import {monitorInUse} from './monitorInUse.js';
+
 // How far from the bottom of the monitor.
 const MARGIN = 48;
+
+const RADIUS = 26;
 
 const FADE_MS = 140;
 
@@ -18,7 +24,7 @@ const LONGEST = 240;
 const HINTS = {listening: 'Listening', working: 'Finishing'};
 
 /**
- * Shows what is being said at the bottom of the monitor in use.
+ * Shows what is being said at the bottom of the monitor in use, on glass.
  *
  *   ╭────────────────────────────────╮
  *   │ so I think we should do that a │
@@ -51,6 +57,7 @@ class YapManBubble extends St.BoxLayout {
         this.connect('notify::visible', () => this._stayOnTop(this.visible));
         this.connect('destroy', () => this._stayOnTop(false));
         Main.layoutManager.addTopChrome(this);
+        new Glass(allWindows(), RADIUS).follow(this);
     }
 
     /**
@@ -70,9 +77,7 @@ class YapManBubble extends St.BoxLayout {
         this._sign.style_class = `yap-man-sign yap-man-${state}`;
         this._sign.text = sign;
         this._appear();
-        // It is -1 for a window that is on no monitor.
-        const monitor = global.display.focus_window?.get_monitor() ?? -1;
-        const area = Main.layoutManager.getWorkAreaForMonitor(monitor < 0 ? Main.layoutManager.primaryIndex : monitor);
+        const area = Main.layoutManager.getWorkAreaForMonitor(monitorInUse());
         const [, width] = this.get_preferred_width(-1);
         const [, height] = this.get_preferred_height(width);
         const bottom = area.y + area.height - height - MARGIN;

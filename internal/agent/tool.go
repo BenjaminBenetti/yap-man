@@ -21,6 +21,8 @@ const (
 	Write   Tool = "write"
 	Search  Tool = "search"
 	Web     Tool = "web"
+	Present Tool = "present"
+	Notes   Tool = "annotate"
 	Unknown Tool = "other"
 )
 
@@ -39,6 +41,7 @@ func describe(name string, args json.RawMessage) (Tool, string) {
 			Name string `json:"name"`
 			Keys string `json:"keys"`
 		} `json:"actions"`
+		Notes []json.RawMessage `json:"notes"`
 	}
 	// A tool can be given anything, and then only its name is known.
 	_ = json.Unmarshal(args, &given)
@@ -81,6 +84,15 @@ func describe(name string, args json.RawMessage) (Tool, string) {
 		return Search, label("Looking for", given.Pattern)
 	case "web_search":
 		return Web, label("Searching the web:", given.Query)
+	case "present":
+		return Present, "Preparing a page"
+	case "close_presentation":
+		return Present, "Closing the page"
+	case "annotate":
+		if len(given.Notes) == 0 {
+			return Notes, "Removing the notes"
+		}
+		return Notes, "Adding notes"
 	case "codemode":
 		return Shell, "Running a script"
 	default:

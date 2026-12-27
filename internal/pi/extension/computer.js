@@ -1,5 +1,7 @@
 import {Type} from "typebox";
 
+import {askDesktop} from "./desktop.js";
+
 /** What the request for yap-man is called. See internal/agent. */
 const REQUEST = "yap-man:computer";
 
@@ -13,7 +15,7 @@ const string = description => Type.Optional(Type.String({description}));
 
 const action = Type.Object({
   type: Type.Union(ACTIONS.map(name => Type.Literal(name))),
-  x: number("Where to click, move or scroll, or where a drag starts; in pixels of the last full screenshot"),
+  x: number("Where to click, move or scroll, or where a drag starts; in pixels of a full screenshot"),
   y: number("See x"),
   to_x: number("Where a drag ends"),
   to_y: number("Where a drag ends"),
@@ -36,7 +38,8 @@ const DESCRIPTION = `Uses the person's desktop (GNOME on Linux) with the mouse a
 - open: starts an app or brings it to the front, or opens a web address or a file. Prefer it over looking for icons.
 - focus: brings the window with that title to the front.
 - wait: ms. There is a short wait before each screenshot already.
-- Coordinates are pixels of the last full screenshot, also after a zoom.
+- Coordinates are pixels of a full screenshot of the monitor, also after a zoom. The pictures that come with what the person says are full screenshots too, so you can click in them right away.
+- With several monitors, say with monitor which one the coordinates are on; it is also the one that the screenshot shows. If left out, that is the last full screenshot that this tool returned.
 - zoom returns an enlarged part of the screen: use it for text that is too small to read.`;
 
 /**
@@ -49,7 +52,7 @@ export function registerComputer(pi) {
     description: DESCRIPTION,
     parameters: Type.Object({
       actions: Type.Optional(Type.Array(action, {description: "What to do, in order"})),
-      monitor: number("Which monitor to look at, from 1; the one with the focused window if left out"),
+      monitor: number("Which monitor to use and look at, from 1"),
       zoom: Type.Optional(Type.Object({
         x: Type.Number(), y: Type.Number(), width: Type.Number(), height: Type.Number(),
       }, {description: "Look at only this part, enlarged"})),
@@ -58,12 +61,9 @@ export function registerComputer(pi) {
     executionMode: "sequential",
     exposure: "model-only",
 
-    /** Has yap-man do it. A request to the user is the way out of Pi that waits for an answer. */
+    /** Has yap-man do it. */
     async execute(_id, request, signal, _onUpdate, ctx) {
-      const answer = await ctx.ui.input(REQUEST, JSON.stringify(request), {signal});
-      if (answer === undefined)
-        throw new Error("The person stopped this.");
-      const {text, error, image} = JSON.parse(answer);
+      const {text, error, image} = await askDesktop(ctx, REQUEST, request, signal);
       if (error && !image)
         throw new Error(error);
       const content = [{type: "text", text: [error && `Failed: ${error}`, text].filter(Boolean).join("\n")}];

@@ -23,6 +23,9 @@ type utterance struct {
 	final bool
 	// gone is set once the text is there, or never will be.
 	gone bool
+	// unheard is set while there are no words in it, and it may be a noise. The
+	// desktop does not know about it.
+	unheard bool
 }
 
 // open begins an utterance.
@@ -33,12 +36,27 @@ func (e *Engine) open() *utterance {
 	return said
 }
 
+// openUnheard begins an utterance that shows once there are words in it.
+func (e *Engine) openUnheard() *utterance {
+	e.lastID++
+	return &utterance{id: e.lastID, unheard: true}
+}
+
+// reveal shows an utterance, whether there are words in it or not.
+func (e *Engine) reveal(said *utterance) {
+	said.unheard = false
+	e.showDraft(said)
+}
+
 // showDraft tells the desktop the words so far.
 func (e *Engine) showDraft(said *utterance) {
-	if said.gone {
+	text := said.draft.Text()
+	if text != "" {
+		said.unheard = false
+	}
+	if said.gone || said.unheard {
 		return
 	}
-	text := said.draft.Text()
 	if !said.final {
 		// Speech to text ends every recording like a sentence, even halfway.
 		text = strings.TrimRight(text, ".,")
@@ -48,8 +66,11 @@ func (e *Engine) showDraft(said *utterance) {
 
 // drop tells the desktop that no text will come.
 func (e *Engine) drop(said *utterance) {
-	if said != nil && !said.gone {
-		said.gone = true
+	if said == nil || said.gone {
+		return
+	}
+	said.gone = true
+	if !said.unheard {
 		e.emitter.Emit(Event{Event: "dropped", ID: said.id})
 	}
 }
@@ -77,10 +98,19 @@ func (e *Engine) ask(ctx context.Context, said *utterance, request *draft.Reques
 		defer cancel()
 		text, err := e.server.Draft(asking, pcm)
 		e.send(ctx, func() {
-			if err != nil {
+			from := e.session
+			isWeighed := from != nil && from.unsure && from.said == said
+			switch {
+			case err != nil:
 				// The text itself will say what is wrong, if it is still wrong then.
 				said.draft.Fail(request)
-			} else if said.draft.Answer(request, text) {
+				if isWeighed {
+					e.goOn(from)
+				}
+			case !said.draft.Answer(request, text):
+			case isWeighed:
+				e.weigh(from, request)
+			default:
 				e.showDraft(said)
 			}
 		})

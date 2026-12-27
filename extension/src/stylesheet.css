@@ -1,14 +1,12 @@
 .yap-man-listening { color: #ff6b6b; }
 .yap-man-working { color: #f6c945; }
+.yap-man-muted { color: #a9a9b4; }
 .yap-man-bubble {
     max-width: 860px;
-    padding: 12px 20px;
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    border-radius: 20px;
-    background-color: rgba(46, 46, 54, 0.97);
-    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4);
+    padding: 14px 24px;
     color: #ffffff;
     font-size: 1.2em;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
 }
 .yap-man-choice {
     padding: 2px;
@@ -18,7 +16,7 @@
 .yap-man-choice-button { padding: 3px 11px; border-radius: 99px; }
 .yap-man-choice-button:hover, .yap-man-choice-button:focus { background-color: rgba(128, 128, 128, 0.35); }
 .yap-man-choice-button:checked { background-color: -st-accent-color; color: -st-accent-fg-color; }
-.yap-man-hint { color: #a9a9b4; }
+.yap-man-hint { color: rgba(255, 255, 255, 0.72); }
 .yap-man-sign {
     width: 0.7em;
     height: 1.3em;
@@ -28,17 +26,16 @@
 }
 .yap-man-control {
     max-width: 620px;
-    padding: 8px 16px 8px 10px;
-    border: 1px solid rgba(255, 194, 26, 0.55);
-    border-radius: 22px;
-    background-color: rgba(46, 46, 54, 0.97);
-    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4);
+    padding: 12px 22px 12px 20px;
     color: #ffffff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
 }
-.yap-man-control-row { spacing: 10px; }
-.yap-man-control-answer { padding: 6px 6px 4px 8px; font-size: 1.1em; }
-.yap-man-control-listening, .yap-man-control-error { color: #ff6b6b; }
-.yap-man-control-muted { color: #a9a9b4; }
-.yap-man-control-thinking { color: #f6c945; }
-.yap-man-control-using { color: #78b7ff; }
-.yap-man-control-answering { color: #6fdc8c; }
+.yap-man-control-row { spacing: 11px; }
+.yap-man-control-tool { color: rgba(255, 255, 255, 0.85); }
+.yap-man-control-answer { padding: 8px 2px 2px; font-size: 1.1em; }
+.yap-man-control-error { color: #ff8585; }
+.yap-man-ripple {
+    border: 3px solid rgba(255, 194, 26, 0.95);
+    border-radius: 99px;
+    background-color: rgba(255, 194, 26, 0.28);
+}

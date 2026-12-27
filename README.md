@@ -9,7 +9,8 @@ Yap Manager: self-hosted voice dictation for Linux. You ramble, it types.
   focus. Tapping it, or holding it for less, still types spaces.
 - **Super+Space** turns hands-free mode on and off: talk, and when you are done
   the text is typed and Enter is pressed. If you go on before the text is there,
-  it all becomes one text.
+  it all becomes one text; a noise does not count. Turning it off drops what you
+  said last, if that is not typed yet.
 - **The words show up as you say them**, in a bubble at the bottom of the screen
   and, in most apps, at the text cursor too. A small block moves with your voice.
   Once you are done it becomes a spinner, until the tidied text takes their place.
@@ -71,15 +72,26 @@ how hard it thinks and how fast it runs, from what your account has.
 - **The YM sign at the top of the screen** is there while it is on, and says what
   the agent is doing: listening, thinking, or using a tool. Its answers show up
   there too.
+- **It sees what you see.** Pictures of all your monitors go along with
+  everything you say, so "that one" is enough.
+- **It can show you things**: a page on a sheet of glass in the middle of the
+  screen, for a comparison, a chart or a list. Escape, a click beside it or "close
+  that" closes it.
+- **It can point at things**: small notes beside what they are about, to explain
+  an app or teach you a game. They stay until it changes them or you click them.
 - **Go on talking while it works**, and it takes that into account. Say "stop",
   and it stops.
-- **Super+Space** pauses the listening, and goes on with it.
+- **Super+Space** mutes the microphone and unmutes it. The agent goes on with its
+  work meanwhile.
 - **Shift+Super+Space** ends it at once, whatever it is doing. The next time
   starts a new conversation.
 
 The agent can do whatever you can do on your computer, without asking first. What
 you say to it and pictures of your screen go to OpenAI, and what is on the screen
 may mislead it, so keep an eye on it.
+
+Pages and notes need WebKitGTK 6.0, which most GNOME desktops have: the package is
+called `webkitgtk6.0` on Fedora and `gir1.2-webkit-6.0` on Debian and Ubuntu.
 
 ## Server
 
