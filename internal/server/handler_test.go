@@ -8,13 +8,22 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/BenjaminBenetti/yap-man/internal/access"
 	"github.com/BenjaminBenetti/yap-man/internal/dictation"
 	"github.com/BenjaminBenetti/yap-man/internal/speech"
 	"github.com/BenjaminBenetti/yap-man/internal/wording"
 )
 
 const wav = "RIFF\x00\x00\x00\x00WAVEdata"
+
+// newGate returns a gate that lets the key "k" in, and shuts out who tries
+// three other ones.
+func newGate() *access.Gate {
+	limits := access.Limits{WrongKeys: 3, Ban: time.Minute}
+	return access.NewGate(access.Options{Key: "k", Limits: limits}, slog.New(slog.DiscardHandler))
+}
 
 // fakeDictator records what it was asked for.
 type fakeDictator struct {
@@ -47,7 +56,7 @@ func TestDrafts(t *testing.T) {
 		{key: "x", wantStatus: 401, wantBody: "key"},
 		{key: "k", err: errors.New("dial 10.1.2.3"), wantStatus: 502, wantBody: "not working"},
 	} {
-		handler := NewHandler(&fakeDictator{err: tt.err}, fakeJudge{}, Options{Key: "k", MaxAudioBytes: 64}, slog.New(slog.DiscardHandler))
+		handler := NewHandler(&fakeDictator{err: tt.err}, fakeJudge{}, newGate(), 64, slog.New(slog.DiscardHandler))
 		req := httptest.NewRequest(http.MethodPost, "/v1/drafts", strings.NewReader(wav))
 		req.Header.Set("Authorization", "Bearer "+tt.key)
 		reply := httptest.NewRecorder()
@@ -82,7 +91,7 @@ func TestDictations(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			fake := &fakeDictator{err: tt.err}
-			handler := NewHandler(fake, fakeJudge{}, Options{Key: "k", MaxAudioBytes: 64}, slog.New(slog.DiscardHandler))
+			handler := NewHandler(fake, fakeJudge{}, newGate(), 64, slog.New(slog.DiscardHandler))
 			req := httptest.NewRequest(http.MethodPost, "/v1/dictations"+tt.query, strings.NewReader(tt.body))
 			if tt.key != "" {
 				req.Header.Set("Authorization", tt.key)
@@ -131,7 +140,7 @@ func TestTurns(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			handler := NewHandler(&fakeDictator{}, tt.judge, Options{Key: "k", MaxAudioBytes: 64}, slog.New(slog.DiscardHandler))
+			handler := NewHandler(&fakeDictator{}, tt.judge, newGate(), 64, slog.New(slog.DiscardHandler))
 			req := httptest.NewRequest(http.MethodPost, "/v1/turns", strings.NewReader(tt.body))
 			req.Header.Set("Authorization", tt.key)
 			reply := httptest.NewRecorder()
@@ -143,10 +152,28 @@ func TestTurns(t *testing.T) {
 	}
 }
 
+// TestStatus checks the reply to a client that tries its key, and to one that
+// tries many.
+func TestStatus(t *testing.T) {
+	handler := NewHandler(&fakeDictator{}, fakeJudge{}, newGate(), 64, slog.New(slog.DiscardHandler))
+	for _, step := range []struct {
+		key, wantRetry string
+		wantStatus     int
+	}{{"k", "", 200}, {"a", "", 401}, {"b", "", 401}, {"c", "60", 429}, {"k", "60", 429}} {
+		req := httptest.NewRequest(http.MethodGet, "/v1/status", nil)
+		req.Header.Set("Authorization", "Bearer "+step.key)
+		reply := httptest.NewRecorder()
+		handler.ServeHTTP(reply, req)
+		if reply.Code != step.wantStatus || reply.Header().Get("Retry-After") != step.wantRetry {
+			t.Errorf("key %q: got %d, retry after %q; want %d, %q", step.key, reply.Code, reply.Header().Get("Retry-After"), step.wantStatus, step.wantRetry)
+		}
+	}
+}
+
 // TestHealth checks that health needs no key.
 func TestHealth(t *testing.T) {
 	reply := httptest.NewRecorder()
-	NewHandler(&fakeDictator{}, fakeJudge{}, Options{Key: "k"}, slog.New(slog.DiscardHandler)).
+	NewHandler(&fakeDictator{}, fakeJudge{}, newGate(), 64, slog.New(slog.DiscardHandler)).
 		ServeHTTP(reply, httptest.NewRequest(http.MethodGet, "/health", nil))
 	if reply.Code != http.StatusOK {
 		t.Errorf("status = %d", reply.Code)

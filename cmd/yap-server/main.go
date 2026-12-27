@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/BenjaminBenetti/yap-man/internal/access"
 	"github.com/BenjaminBenetti/yap-man/internal/cleanup"
 	"github.com/BenjaminBenetti/yap-man/internal/dictation"
 	"github.com/BenjaminBenetti/yap-man/internal/openai"
@@ -44,9 +45,14 @@ func main() {
 func serve(config serverconfig.Config, log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	gate := access.NewGate(access.Options{
+		Key:     config.Key,
+		Proxies: config.TrustedProxies,
+		Limits:  access.Limits{WrongKeys: config.WrongKeys, Ban: config.Ban},
+	}, log)
 	httpServer := &http.Server{
 		Addr:              config.Listen,
-		Handler:           server.NewHandler(newService(config, log), speech.NewTurnJudge(newAPI(config.Speech)), server.Options{Key: config.Key, MaxAudioBytes: config.MaxAudioBytes}, log),
+		Handler:           server.NewHandler(newService(config, log), speech.NewTurnJudge(newAPI(config.Speech)), gate, config.MaxAudioBytes, log),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       2 * time.Minute,
 		IdleTimeout:       2 * time.Minute,

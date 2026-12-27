@@ -4,8 +4,10 @@ package serverconfig
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -23,6 +25,12 @@ type Config struct {
 	Listen string
 	// Key is what the desktop app has to send.
 	Key string
+	// TrustedProxies are the reverse proxies whose X-Forwarded-For is believed.
+	TrustedProxies []netip.Prefix
+	// WrongKeys is how many different wrong keys an address may try in ten
+	// minutes, and Ban is how long it is shut out after that.
+	WrongKeys int
+	Ban       time.Duration
 	// MaxAudioBytes is the largest recording accepted.
 	MaxAudioBytes int64
 	// Speech is the transcription API.
@@ -40,9 +48,12 @@ type Config struct {
 func Load(lookup func(string) (string, bool)) (Config, error) {
 	r := reader{lookup: lookup}
 	config := Config{
-		Listen:        r.text("YAP_LISTEN", ":8091"),
-		Key:           r.required("YAP_KEY"),
-		MaxAudioBytes: r.megabytes("YAP_MAX_AUDIO_MB", 100),
+		Listen:         r.text("YAP_LISTEN", ":8091"),
+		Key:            r.required("YAP_KEY"),
+		TrustedProxies: r.networks("YAP_TRUSTED_PROXIES"),
+		WrongKeys:      r.count("YAP_WRONG_KEYS", 10),
+		Ban:            r.duration("YAP_BAN", 15*time.Minute),
+		MaxAudioBytes:  r.megabytes("YAP_MAX_AUDIO_MB", 100),
 		Speech: API{
 			URL:     r.address("YAP_SPEECH_URL", true),
 			Key:     r.text("YAP_SPEECH_KEY", ""),
@@ -95,6 +106,36 @@ func (r *reader) address(name string, needed bool) string {
 		r.problems = append(r.problems, fmt.Errorf("%s has to be a URL such as http://ai-machine:8080/v1", name))
 	}
 	return value
+}
+
+// networks returns a variable that lists addresses and networks, separated by commas.
+func (r *reader) networks(name string) []netip.Prefix {
+	var networks []netip.Prefix
+	for item := range strings.SplitSeq(r.text(name, ""), ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		network, err := netip.ParsePrefix(item)
+		if address, addressErr := netip.ParseAddr(item); addressErr == nil {
+			network, err = netip.PrefixFrom(address, address.BitLen()), nil
+		}
+		if err != nil {
+			r.problems = append(r.problems, fmt.Errorf("%s has to list addresses such as 10.42.0.0/16, 127.0.0.1", name))
+			return nil
+		}
+		networks = append(networks, network)
+	}
+	return networks
+}
+
+// count returns a variable that holds a number of things, at least one.
+func (r *reader) count(name string, fallback int) int {
+	count, err := strconv.Atoi(r.text(name, strconv.Itoa(fallback)))
+	if err != nil || count <= 0 {
+		r.problems = append(r.problems, fmt.Errorf("%s has to be a number from 1", name))
+	}
+	return count
 }
 
 // megabytes returns a variable that holds a size in MB, as bytes.

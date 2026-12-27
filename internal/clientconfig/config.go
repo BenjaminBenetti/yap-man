@@ -6,12 +6,19 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 )
 
-// ErrNotSetUp means there is no configuration yet.
-var ErrNotSetUp = errors.New("yap-man is not set up: run yap-man setup")
+var (
+	// ErrNotSetUp means there is no configuration yet.
+	ErrNotSetUp = errors.New("Yap Man does not know your server yet: open its settings from the top bar") //nolint:staticcheck // it is shown to people as it is
+	// ErrAddress means that a server's address cannot be one.
+	ErrAddress = errors.New("the address has to look like https://yap.example.com or http://10.0.0.5:8091")
+	// ErrNoKey means that there is no API key.
+	ErrNoKey = errors.New("the API key is missing")
+)
 
 // Config is the desktop app's connection to a server.
 type Config struct {
@@ -49,8 +56,24 @@ func Load(path string) (Config, error) {
 	return config, nil
 }
 
-// Save writes the configuration to path, readable only by its owner.
+// check returns what is wrong with a configuration.
+func (c Config) check() error {
+	address, err := url.Parse(c.Server)
+	if err != nil || address.Host == "" || (address.Scheme != "http" && address.Scheme != "https") {
+		return ErrAddress
+	}
+	if c.Key == "" {
+		return ErrNoKey
+	}
+	return nil
+}
+
+// Save writes the configuration to path, readable only by its owner. It replaces
+// the file in one go, because the engine may be reading it.
 func Save(path string, config Config) error {
+	if err := config.check(); err != nil {
+		return err
+	}
 	data, err := json.MarshalIndent(config, "", "  ")
 	if err != nil {
 		return err
@@ -58,5 +81,15 @@ func Save(path string, config Config) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(path, append(data, '\n'), 0o600)
+	// Files made this way are readable only by their owner.
+	file, err := os.CreateTemp(filepath.Dir(path), ".config-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(file.Name()) }()
+	_, err = file.Write(append(data, '\n'))
+	if err := errors.Join(err, file.Close()); err != nil {
+		return err
+	}
+	return os.Rename(file.Name(), path)
 }

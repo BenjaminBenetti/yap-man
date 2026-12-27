@@ -36,6 +36,7 @@ export default class YapManExtension extends Extension {
             onError: message => Main.notifyError('Yap Man', message),
         });
         this._indicator.connect('hands-free-toggled', (_indicator, on) => this._dictation.setHandsFree(on));
+        this._indicator.connect('settings-requested', () => this.openPreferences());
         Main.panel.addToStatusArea(this.uuid, this._indicator);
 
         Main.wm.addKeybinding(SHORTCUT, this._settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,

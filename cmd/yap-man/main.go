@@ -28,7 +28,8 @@ import (
 
 const usage = `usage: yap-man <command>
 
-  setup -server URL   connect to a yap-man server; reads its key from the input
+  setup -server URL   connect to a yap-man server; reads its API key from the input
+  check               try the connection to the server
   install             install the GNOME extension for the current user
   version             print the version
 
@@ -37,6 +38,9 @@ const usage = `usage: yap-man <command>
 
 // dictationTimeout is how long the server may take for one recording.
 const dictationTimeout = 3 * time.Minute
+
+// checkTimeout is how long the server may take to say that it is there.
+const checkTimeout = 10 * time.Second
 
 // errUsage means that the command line makes no sense.
 var errUsage = errors.New("usage")
@@ -69,6 +73,8 @@ func execute(args []string, stdin io.Reader, stdout io.Writer) error {
 	switch command, rest := args[0], args[1:]; {
 	case command == "setup":
 		return setup(rest, stdin, stdout)
+	case command == "check" && len(rest) == 0:
+		return check(stdout)
 	case command == "install" && len(rest) == 0:
 		return install(stdout)
 	case command == "engine" && len(rest) == 0:
@@ -88,21 +94,42 @@ func setup(args []string, stdin io.Reader, stdout io.Writer) error {
 	if flags.Parse(args) != nil || *server == "" || flags.NArg() != 0 {
 		return errUsage
 	}
-	_, _ = fmt.Fprint(stdout, "Server key: ")
+	_, _ = fmt.Fprint(stdout, "API key: ")
 	key, err := bufio.NewReader(stdin).ReadString('\n')
-	key = strings.TrimSpace(key)
-	if key == "" {
-		return errors.Join(errors.New("no key was given"), err)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return err
 	}
 	path, err := clientconfig.Path()
 	if err != nil {
 		return err
 	}
-	if err := clientconfig.Save(path, clientconfig.Config{Server: *server, Key: key}); err != nil {
+	config := clientconfig.Config{Server: strings.TrimSpace(*server), Key: strings.TrimSpace(key)}
+	if err := clientconfig.Save(path, config); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintln(stdout, "saved to", path)
 	return err
+}
+
+// check tries the saved connection.
+func check(stdout io.Writer) error {
+	ctx, cancel := context.WithTimeout(context.Background(), checkTimeout)
+	defer cancel()
+	if err := serverclient.New(connection, http.DefaultClient).Check(ctx); err != nil {
+		return err
+	}
+	_, err := fmt.Fprintln(stdout, "connected")
+	return err
+}
+
+// connection returns the server from the settings as they are now.
+func connection() (serverclient.Connection, error) {
+	path, err := clientconfig.Path()
+	if err != nil {
+		return serverclient.Connection{}, err
+	}
+	config, err := clientconfig.Load(path)
+	return serverclient.Connection{URL: config.Server, Key: config.Key}, err
 }
 
 // install puts this program and its extension in place.
@@ -150,18 +177,13 @@ func runEngine(stdin io.Reader, stdout io.Writer) error {
 
 // newEngine connects the engine to the microphone and the server.
 func newEngine(emitter *engine.Emitter) (*engine.Engine, error) {
-	path, err := clientconfig.Path()
-	if err != nil {
-		return nil, err
-	}
-	config, err := clientconfig.Load(path)
-	if err != nil {
+	if _, err := connection(); err != nil {
 		return nil, err
 	}
 	recorder, err := mic.NewRecorder(exec.LookPath)
 	if err != nil {
 		return nil, err
 	}
-	server := serverclient.New(config.Server, config.Key, &http.Client{Timeout: dictationTimeout})
+	server := serverclient.New(connection, &http.Client{Timeout: dictationTimeout})
 	return engine.New(recorder, server, emitter), nil
 }

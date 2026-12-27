@@ -19,16 +19,39 @@ import (
 // maxReplyBytes bounds how much of a reply is read into memory.
 const maxReplyBytes = 8 << 20
 
-// Client sends recordings to one yap-server.
-type Client struct {
-	url  string
-	key  string
-	http *http.Client
+// errNotOurs means that the address is that of something else.
+var errNotOurs = errors.New("what answers at this address is not a yap-man server")
+
+// Connection is a yap-server and what gets a client in.
+type Connection struct {
+	// URL is the address of the server, such as http://localhost:8091.
+	URL string
+	// Key is its API key.
+	Key string
 }
 
-// New returns a client for the server at url, such as http://localhost:8091.
-func New(url, key string, httpClient *http.Client) *Client {
-	return &Client{url: strings.TrimRight(url, "/"), key: key, http: httpClient}
+// Client sends recordings to a yap-server.
+type Client struct {
+	connect func() (Connection, error)
+	http    *http.Client
+}
+
+// New returns a client that asks connect for the server before each request, so
+// that new settings count from then on.
+func New(connect func() (Connection, error), httpClient *http.Client) *Client {
+	return &Client{connect: connect, http: httpClient}
+}
+
+// Check returns nil if the server is there and the key is right.
+func (c *Client) Check(ctx context.Context) error {
+	var reply struct {
+		Status string `json:"status"`
+	}
+	err := c.send(ctx, http.MethodGet, "/v1/status", nil, &reply)
+	if err == nil && reply.Status != "ok" {
+		return errNotOurs
+	}
+	return err
 }
 
 // Dictate returns the text spoken in pcm, in the given style.
@@ -58,19 +81,34 @@ func (c *Client) TurnEnded(ctx context.Context, pcm []byte) (bool, error) {
 	return reply.Ended, err
 }
 
-// post sends pcm as a WAV file and decodes the reply into out. Its errors are
-// worded for the person dictating.
+// post sends pcm as a WAV file and decodes the reply into out.
 func (c *Client) post(ctx context.Context, path string, pcm []byte, out any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url+path, bytes.NewReader(audio.WAV(pcm)))
+	return c.send(ctx, http.MethodPost, path, audio.WAV(pcm), out)
+}
+
+// send sends a request, with a WAV file if there is one, and decodes the reply
+// into out. Its errors are worded for the person dictating.
+func (c *Client) send(ctx context.Context, method, path string, wav []byte, out any) error {
+	server, err := c.connect()
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Content-Type", "audio/wav")
-	req.Header.Set("Authorization", "Bearer "+c.key)
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(server.URL, "/")+path, bytes.NewReader(wav))
+	if err != nil {
+		return err
+	}
+	if wav != nil {
+		req.Header.Set("Content-Type", "audio/wav")
+	}
+	req.Header.Set("Authorization", "Bearer "+server.Key)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		var failed *url.Error
+		if errors.As(err, &failed) {
+			err = failed.Err // without the address, which is long
 		}
 		return fmt.Errorf("the yap-man server cannot be reached: %w", err)
 	}
@@ -83,10 +121,13 @@ func (c *Client) post(ctx context.Context, path string, pcm []byte, out any) err
 		if body.Decode(&problem) == nil && problem.Error != "" {
 			return errors.New(problem.Error)
 		}
-		return fmt.Errorf("the yap-man server answered %d", resp.StatusCode)
+		if resp.StatusCode < http.StatusInternalServerError {
+			return errNotOurs
+		}
+		return fmt.Errorf("the yap-man server is not working right now (%d)", resp.StatusCode)
 	}
 	if err := body.Decode(out); err != nil {
-		return fmt.Errorf("the yap-man server's answer cannot be read: %w", err)
+		return errNotOurs
 	}
 	return nil
 }

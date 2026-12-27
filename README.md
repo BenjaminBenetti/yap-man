@@ -14,8 +14,8 @@ Yap Manager: self-hosted voice dictation for Linux. You ramble, it types.
   that moves with your voice. Once you are done it becomes a spinner, until the
   tidied text takes their place. Apps that cannot show this get a bubble at the
   bottom of their window.
-- The YM icon in the top bar has switches for both. It turns red while it
-  listens, and yellow while it works out the text.
+- The YM icon in the top bar has switches for both, and opens the settings. It
+  turns red while it listens, and yellow while it works out the text.
 - **Clean up**, in the same menu, says what happens to your words:
 
   | | What you get |
@@ -31,34 +31,45 @@ The recording goes to your own server, which turns it into text and cleans it up
 Needs GNOME 50. Copy the `yap-man` binary to the computer, then:
 
 ```
-./yap-man setup -server http://your-server:8091
 ./yap-man install
 ```
 
-Log out and back in once, so that GNOME loads the extension.
+Log out and back in once, so that GNOME loads the extension. Then click the YM
+icon in the top bar, open **Settings**, and enter the address of your server and
+its API key. "Save and test" says whether they work.
 
 ```
 desktop (yap-man) ──audio──► server: speech to text → cleanup
                   ◄──text───
 ```
 
-To change how many spaces it takes until it listens, from 1 to 20:
+The settings are also the place to change how many spaces it takes until it
+listens. Without a desktop, `yap-man setup -server URL` and `yap-man check` do
+the same as "Save and test".
 
-```
-gsettings --schemadir ~/.local/share/gnome-shell/extensions/yap-man@benjaminbenetti.github.com/schemas \
-  set org.gnome.shell.extensions.yap-man hold-spaces 6
-```
+## Server
+
+The app knows one address and one API key. Everything else is up to the server,
+which reads it from environment variables: copy `server.env.example` to
+`server.env`, fill it in and run `docker compose up --build`.
+
+An address that tries 10 different wrong API keys within ten minutes is shut out
+for 15 minutes. If the server is behind a reverse proxy, every request seems to
+come from that proxy. So that one guesser does not get everybody shut out, put
+the proxy's address in `YAP_TRUSTED_PROXIES`: the server then goes by the
+`X-Forwarded-For` header it sends. Without that the header is ignored, because
+anyone can make one up. Use HTTPS outside your own network, or others can read
+the key.
 
 ## Parts
 
 - `cmd/yap-man`: the desktop app. `yap-man engine` records and talks to the
   server, and `yap-man install` installs the extension that runs it.
 - `extension/`: the GNOME Shell extension: keys, typing,
-  what shows at the text cursor, and the top bar.
+  what shows at the text cursor, the top bar, and the settings window.
 - `cmd/yap-server`: receives recordings and returns text. Runs in a container
   and needs two addresses: a transcription API and a chat API, both
-  OpenAI-compatible. Copy `server.env.example` to `server.env`, fill it in and
-  run `docker compose up --build`.
+  OpenAI-compatible.
 - `speech/`: a transcription API for speech models that have none, running them
   with transcribe.cpp on the GPU.
 - `deploy/ai-box/`: runs `speech/` on a machine with a GPU.

@@ -14,7 +14,10 @@ const ICON_SIZE = 20;
 
 /** Yap Man's icon in the top bar: its color shows what Yap Man is doing, and its menu has the switches. */
 export const Indicator = GObject.registerClass({
-    Signals: {'hands-free-toggled': {param_types: [GObject.TYPE_BOOLEAN]}},
+    Signals: {
+        'hands-free-toggled': {param_types: [GObject.TYPE_BOOLEAN]},
+        'settings-requested': {},
+    },
 }, class YapManIndicator extends PanelMenu.Button {
     /**
      * @param {Gio.Settings} settings - the extension's settings
@@ -40,6 +43,10 @@ export const Indicator = GObject.registerClass({
             ['tidy', 'Tidy'],
             ['convey', 'Convey'],
         ]));
+        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        const open = new PopupMenu.PopupImageMenuItem('Settings', 'emblem-system-symbolic');
+        open.connect('activate', () => this.emit('settings-requested'));
+        this.menu.addMenuItem(open);
         this.showState('idle', false);
     }
 

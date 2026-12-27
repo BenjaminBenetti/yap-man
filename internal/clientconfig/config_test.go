@@ -24,7 +24,18 @@ func TestSaveAndLoad(t *testing.T) {
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Errorf("mode = %v, %v", info.Mode(), err)
 	}
-	if err := Save(path, Config{Server: "x"}); err != nil {
+	for problem, config := range map[error]Config{
+		ErrAddress: {Server: "localhost:8091", Key: "k"},
+		ErrNoKey:   {Server: "https://yap.example.com"},
+	} {
+		if err := Save(path, config); !errors.Is(err, problem) {
+			t.Errorf("saving %+v: %v", config, err)
+		}
+	}
+	if got, err := Load(path); got != want || err != nil {
+		t.Errorf("after a mistake: %+v, %v", got, err)
+	}
+	if err := os.WriteFile(path, []byte(`{"server":"http://x"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Load(path); !errors.Is(err, ErrNotSetUp) {

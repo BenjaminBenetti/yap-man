@@ -3,15 +3,15 @@ package server
 
 import (
 	"context"
-	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
-	"strings"
+	"strconv"
 
+	"github.com/BenjaminBenetti/yap-man/internal/access"
 	"github.com/BenjaminBenetti/yap-man/internal/dictation"
 	"github.com/BenjaminBenetti/yap-man/internal/speech"
 	"github.com/BenjaminBenetti/yap-man/internal/wording"
@@ -29,49 +29,55 @@ type TurnJudge interface {
 	TurnEnded(ctx context.Context, wav []byte) (bool, error)
 }
 
-// Options are the limits and the key the API enforces.
-type Options struct {
-	Key           string
-	MaxAudioBytes int64
+// Gate decides whether a request is answered: nil if it is.
+type Gate interface {
+	Check(r *http.Request) *access.Refusal
 }
 
-// NewHandler returns the API:
+// NewHandler returns the API. gate checks everything but /health, and a
+// recording can have up to maxAudioBytes:
 //
 //	GET  /health         200 while the server runs; needs no key
+//	GET  /v1/status      200 for who has the right key
 //	POST /v1/dictations  a WAV file in, a dictation.Result out;
 //	                     ?style= is a wording.Style, or tidy if left out
 //	POST /v1/drafts      a WAV file in, {"text": string} out: the words so far
 //	                     of someone who is still talking
 //	POST /v1/turns       a WAV file in, {"ended": bool} out: whether the
 //	                     speaker is done; 501 if there is no model for it
-func NewHandler(dictator Dictator, judge TurnJudge, options Options, log *slog.Logger) http.Handler {
+func NewHandler(dictator Dictator, judge TurnJudge, gate Gate, maxAudioBytes int64, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
-	})
-	mux.Handle("POST /v1/dictations", requireKey(options.Key, dictate(dictator, options.MaxAudioBytes, log)))
-	mux.Handle("POST /v1/drafts", requireKey(options.Key, draft(dictator, options.MaxAudioBytes, log)))
-	mux.Handle("POST /v1/turns", requireKey(options.Key, judgeTurn(judge, options.MaxAudioBytes, log)))
+	mux.HandleFunc("GET /health", ok)
+	mux.Handle("GET /v1/status", guard(gate, ok))
+	mux.Handle("POST /v1/dictations", guard(gate, dictate(dictator, maxAudioBytes, log)))
+	mux.Handle("POST /v1/drafts", guard(gate, draft(dictator, maxAudioBytes, log)))
+	mux.Handle("POST /v1/turns", guard(gate, judgeTurn(judge, maxAudioBytes, log)))
 	return mux
 }
 
-// requireKey lets a request through only if it carries key as a bearer token.
-func requireKey(key string, next http.Handler) http.Handler {
-	want := sha256.Sum256([]byte(key))
+// ok answers that all is well.
+func ok(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// guard lets a request through only if gate does.
+func guard(gate Gate, next http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		given, isBearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		got := sha256.Sum256([]byte(given))
-		if key == "" || !isBearer || subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
-			writeError(w, http.StatusUnauthorized, "missing or wrong key")
+		refusal := gate.Check(r)
+		if refusal == nil {
+			next(w, r)
 			return
 		}
-		next.ServeHTTP(w, r)
+		if refusal.RetryAfter > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(refusal.RetryAfter.Seconds()))))
+		}
+		writeError(w, refusal.Status, refusal.Message)
 	})
 }
 
 // dictate handles one recording.
-func dictate(dictator Dictator, maxBytes int64, log *slog.Logger) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+func dictate(dictator Dictator, maxBytes int64, log *slog.Logger) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		style, err := wording.Parse(r.URL.Query().Get("style"))
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "the server does not know this way of cleaning up; it may need an update")
@@ -88,12 +94,12 @@ func dictate(dictator Dictator, maxBytes int64, log *slog.Logger) http.Handler {
 			return
 		}
 		writeJSON(w, http.StatusOK, result)
-	})
+	}
 }
 
 // draft answers with the words in a recording that is still going on.
-func draft(dictator Dictator, maxBytes int64, log *slog.Logger) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+func draft(dictator Dictator, maxBytes int64, log *slog.Logger) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		wav, ok := readWAV(w, r, maxBytes)
 		if !ok {
 			return
@@ -107,12 +113,12 @@ func draft(dictator Dictator, maxBytes int64, log *slog.Logger) http.Handler {
 		default:
 			writeJSON(w, http.StatusOK, map[string]string{"text": text})
 		}
-	})
+	}
 }
 
 // judgeTurn answers whether one speaker is done talking.
-func judgeTurn(judge TurnJudge, maxBytes int64, log *slog.Logger) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+func judgeTurn(judge TurnJudge, maxBytes int64, log *slog.Logger) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		wav, ok := readWAV(w, r, maxBytes)
 		if !ok {
 			return
@@ -127,7 +133,7 @@ func judgeTurn(judge TurnJudge, maxBytes int64, log *slog.Logger) http.Handler {
 		default:
 			writeJSON(w, http.StatusOK, map[string]bool{"ended": ended})
 		}
-	})
+	}
 }
 
 // readWAV returns the recording in a request. If there is none it replies with

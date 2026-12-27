@@ -19,8 +19,9 @@ func TestRun(t *testing.T) {
 		{name: "unknown command", args: []string{"sing"}, wantCode: 2},
 		{name: "too many words", args: []string{"version", "please"}, wantCode: 2},
 		{name: "setup without a server", args: []string{"setup"}, wantCode: 2},
-		{name: "setup without a key", args: []string{"setup", "-server", "http://x"}, wantCode: 1, wantStdout: "Server key: "},
-		{name: "engine before setup", args: []string{"engine"}, wantCode: 1, wantStdout: "{\"event\":\"error\",\"message\":\"yap-man is not set up: run yap-man setup\"}\n"},
+		{name: "setup without a key", args: []string{"setup", "-server", "http://x"}, wantCode: 1, wantStdout: "API key: "},
+		{name: "check before setup", args: []string{"check"}, wantCode: 1},
+		{name: "engine before setup", args: []string{"engine"}, wantCode: 1, wantStdout: "{\"event\":\"error\",\"message\":\"Yap Man does not know your server yet: open its settings from the top bar\"}\n"},
 	}
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	for _, tt := range tests {
