@@ -1,7 +1,6 @@
 package local
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -29,23 +28,18 @@ type Status struct {
 	Missing int64 `json:"missing"`
 	// Used is how many bytes there are on the disk, of all sizes together.
 	Used int64 `json:"used"`
-	// Card is whether there is a graphics card to run it on. Without one, it takes
-	// longer. This is only known once it is installed.
-	Card bool `json:"card"`
+	// Cards are the names of the graphics cards to run it on. Without one, it takes
+	// longer. They are only known once llama.cpp is there.
+	Cards []string `json:"cards"`
 }
 
 // Status returns what is there.
 func (h Home) Status(ctx context.Context) Status {
-	status := Status{Installed: h.IsInstalled(), Total: h.total(), Missing: h.missing(), Used: h.used()}
-	status.Card = status.Installed && h.hasCard(ctx)
+	status := Status{Installed: h.IsInstalled(), Total: h.total(), Missing: h.missing(), Used: h.used(), Cards: []string{}}
+	for _, card := range h.cards(ctx) {
+		status.Cards = append(status.Cards, card.name)
+	}
 	return status
-}
-
-// hasCard reports whether llama.cpp finds a graphics card. It lists them as
-// "Vulkan0: AMD Radeon RX 9070 XT (16304 MiB, 15000 MiB free)".
-func (h Home) hasCard(ctx context.Context) bool {
-	said, err := exec.CommandContext(ctx, h.llama(), "--list-devices").Output() //nolint:gosec // it is the program from Install
-	return err == nil && bytes.Contains(said, []byte("Vulkan0:"))
 }
 
 // total is how many bytes there are to download from nothing.

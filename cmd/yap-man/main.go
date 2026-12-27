@@ -33,7 +33,10 @@ const usage = `usage: yap-man <command>
 
   local install       download the models, and turn speech into text on this computer
   local on|off        choose between this computer and the server
-  local status        print what is downloaded, as JSON
+  local status        print what is downloaded and which graphics cards there are,
+                      as JSON
+  local device NAME   run the models on the graphics card with that name, or on
+                      "processor"; "" picks a card if there is one
   local remove        delete the models, and go back to the server
                       install, on and status take -small, for a weaker computer
 
@@ -133,7 +136,7 @@ func check(stdout io.Writer) error {
 		if err != nil {
 			return err
 		}
-		if err := checkLocal(context.Background(), home); err != nil {
+		if err := checkLocal(context.Background(), home, config.Device); err != nil {
 			return err
 		}
 		_, err = fmt.Fprintln(stdout, "it works on this computer")
@@ -195,9 +198,6 @@ func newEngine(emitter *engine.Emitter) (dictation *engine.Engine, end func(), e
 	if err != nil {
 		return nil, nil, err
 	}
-	places, err := newPlaces()
-	if err != nil {
-		return nil, nil, err
-	}
+	places := newPlaces()
 	return engine.New(recorder, route.New(places.pick), emitter), places.close, nil
 }

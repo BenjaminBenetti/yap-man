@@ -26,6 +26,9 @@ type Config struct {
 	Local bool `json:"local,omitempty"`
 	// Small is whether to use smaller models there, for a weaker computer.
 	Small bool `json:"small,omitempty"`
+	// Device is what to run them on: the name of a graphics card, or another one of
+	// the devices of the package local.
+	Device string `json:"device,omitempty"`
 	// Server is the address of yap-server, such as http://localhost:8091.
 	Server string `json:"server"`
 	// Key is the server's YAP_KEY.
@@ -43,7 +46,7 @@ func Path() (string, error) {
 
 // Load reads the configuration at path, which has to say where to go.
 func Load(path string) (Config, error) {
-	config, err := read(path)
+	config, err := Read(path)
 	if err != nil {
 		return Config{}, err
 	}
@@ -53,9 +56,9 @@ func Load(path string) (Config, error) {
 	return config, nil
 }
 
-// read returns what is at path, even if that is only a part of a configuration.
+// Read returns what is at path, even if that is only a part of a configuration.
 // It is empty if there is nothing.
-func read(path string) (Config, error) {
+func Read(path string) (Config, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return Config{}, nil
@@ -85,7 +88,7 @@ func (c Config) check() error {
 // Change changes something in the configuration at path, and nothing else in it.
 // There does not have to be one yet.
 func Change(path string, change func(config *Config)) error {
-	config, err := read(path)
+	config, err := Read(path)
 	if err != nil {
 		return err
 	}

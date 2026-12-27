@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -64,7 +65,7 @@ func homeWith(t *testing.T, script string) Home {
 
 // TestInstall downloads what is missing, tells how far it is, and cleans up.
 func TestInstall(t *testing.T) {
-	const script = "#!/bin/sh\necho 'Vulkan0: a card'\n"
+	const script = "#!/bin/sh\necho 'Vulkan0: a card (2 MiB, 1 MiB free)'\n"
 	home := homeWith(t, script)
 	old := home.path("old.gguf")
 	others := []string{home.path(smallCleanupModel), home.path(smallSpeechEars + download.Partial)}
@@ -88,7 +89,7 @@ func TestInstall(t *testing.T) {
 		t.Errorf("progress = %v of %d", seen, home.total())
 	}
 	used := int64(len("speech") + len("words") + len(script))
-	if status := home.Status(t.Context()); status != (Status{Installed: true, Total: home.total(), Used: used, Card: true}) {
+	if status := home.Status(t.Context()); !reflect.DeepEqual(status, Status{Installed: true, Total: home.total(), Used: used, Cards: []string{"a card"}}) {
 		t.Errorf("status = %+v", status)
 	}
 	if _, err := os.Stat(old); !errors.Is(err, os.ErrNotExist) {

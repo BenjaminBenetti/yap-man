@@ -61,7 +61,7 @@ func begin(t *testing.T, act string) (program, string, error) {
 	t.Setenv("XDG_RUNTIME_DIR", sockets)
 	t.Setenv("LLAMA_ARG_MODEL", "another")
 	t.Setenv(actVariable, act)
-	started, err := startLlama(os.Args[0], []string{"--model", "m"}, func(context.Context, *openai.Client) error { return nil })
+	started, err := startLlama(os.Args[0], []string{"--model", "m"}, [][]string{nil, onProcessor}, func(context.Context, *openai.Client) error { return nil })
 	return started, sockets, err
 }
 
@@ -146,7 +146,7 @@ func TestLlamaFails(t *testing.T) {
 	if left, err := os.ReadDir(sockets); err != nil || len(left) != 0 {
 		t.Errorf("left behind: %v, %v", left, err)
 	}
-	_, err = startLlama(filepath.Join(sockets, "nothing"), nil, nil)
+	_, err = startLlama(filepath.Join(sockets, "nothing"), nil, [][]string{nil, onProcessor}, nil)
 	if !errors.Is(err, ErrNotInstalled) {
 		t.Errorf("without a program: %v", err)
 	}
@@ -159,7 +159,7 @@ func TestLlamaDies(t *testing.T) {
 	count := 0
 	d := newOnDemand(func() (program, error) {
 		count++
-		return startLlama(os.Args[0], nil, func(context.Context, *openai.Client) error { return nil })
+		return startLlama(os.Args[0], nil, [][]string{nil, onProcessor}, func(context.Context, *openai.Client) error { return nil })
 	}, DefaultIdle)
 	defer d.Close()
 	client := &http.Client{Transport: d}

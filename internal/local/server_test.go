@@ -14,10 +14,12 @@ import (
 
 // The real models are too large to test with each time. These variables name the
 // folder that "yap-man local install" made, and one with recordings: WAV files,
-// each beside a .txt file with a few words that have to be in the text.
+// each beside a .txt file with a few words that have to be in the text. The last
+// one can name what to run them on.
 const (
-	homeVariable  = "YAP_LOCAL"
-	clipsVariable = "YAP_LOCAL_CLIPS"
+	homeVariable   = "YAP_LOCAL"
+	clipsVariable  = "YAP_LOCAL_CLIPS"
+	deviceVariable = "YAP_LOCAL_DEVICE"
 )
 
 // TestServer has the real models of each size turn recordings into text.
@@ -38,7 +40,7 @@ func testServer(t *testing.T, size Size) {
 		t.Skip("these are not downloaded")
 	}
 	const idle = 2 * time.Second
-	server := NewServer(home, idle, slog.New(slog.DiscardHandler))
+	server := NewServer(home, os.Getenv(deviceVariable), idle, slog.New(slog.DiscardHandler))
 	defer server.Close()
 	clips, err := filepath.Glob(filepath.Join(os.Getenv(clipsVariable), "*.wav"))
 	if err != nil || len(clips) == 0 {

@@ -41,7 +41,13 @@ func executeLocal(command string, args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("local", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	small := flags.Bool("small", false, "")
-	if flags.Parse(args) != nil || flags.NArg() != 0 {
+	if flags.Parse(args) != nil {
+		return errUsage
+	}
+	if command == "device" {
+		return executeDevice(flags.Args())
+	}
+	if flags.NArg() != 0 {
 		return errUsage
 	}
 	home, err := local.DefaultHome(sizeFor(*small))
@@ -77,6 +83,21 @@ func executeLocal(command string, args []string, stdout io.Writer) error {
 	return errUsage
 }
 
+// executeDevice changes what the models run on.
+func executeDevice(args []string) error {
+	if len(args) != 1 {
+		return errUsage
+	}
+	home, err := local.DefaultHome(local.Normal)
+	if err != nil {
+		return err
+	}
+	if err := home.CheckDevice(context.Background(), args[0]); err != nil {
+		return err
+	}
+	return change(func(config *clientconfig.Config) { config.Device = args[0] })
+}
+
 // installLocal downloads everything, tries it, and turns it on if it works.
 func installLocal(ctx context.Context, home local.Home, turnOn func() error, out *json.Encoder) error {
 	var told int64
@@ -89,7 +110,7 @@ func installLocal(ctx context.Context, home local.Home, turnOn func() error, out
 	})
 	if err == nil {
 		_ = out.Encode(localEvent{Event: "trying"})
-		err = checkLocal(ctx, home)
+		err = checkLocal(ctx, home, savedDevice())
 	}
 	if err == nil {
 		err = turnOn()
@@ -102,21 +123,35 @@ func installLocal(ctx context.Context, home local.Home, turnOn func() error, out
 }
 
 // checkLocal starts the models once.
-func checkLocal(ctx context.Context, home local.Home) error {
+func checkLocal(ctx context.Context, home local.Home, device string) error {
 	ctx, cancel := context.WithTimeout(ctx, localCheckTimeout)
 	defer cancel()
-	server := newLocalServer(home)
+	server := newLocalServer(home, device)
 	defer server.Close()
 	return server.Check(ctx)
 }
 
+// savedDevice returns what the models run on, according to the settings. That can
+// be chosen before anything else is set up.
+func savedDevice() string {
+	path, err := clientconfig.Path()
+	if err != nil {
+		return local.Automatic
+	}
+	config, err := clientconfig.Read(path)
+	if err != nil {
+		return local.Automatic
+	}
+	return config.Device
+}
+
 // newLocalServer returns what turns speech into text here.
-func newLocalServer(home local.Home) *local.Server {
+func newLocalServer(home local.Home, device string) *local.Server {
 	idle, err := time.ParseDuration(os.Getenv(idleVariable))
 	if err != nil {
 		idle = local.DefaultIdle
 	}
-	return local.NewServer(home, idle, slog.New(slog.NewTextHandler(os.Stderr, nil)))
+	return local.NewServer(home, device, idle, slog.New(slog.NewTextHandler(os.Stderr, nil)))
 }
 
 // change changes something in the settings.

@@ -40,19 +40,22 @@ type Server struct {
 	style atomic.Value
 }
 
-// NewServer returns a Server that uses the downloads in home. Its models leave
-// the memory after idle without use.
-func NewServer(home Home, idle time.Duration, log *slog.Logger) *Server {
+// NewServer returns a Server that uses the downloads in home, and runs them on a
+// device. They leave the memory after idle without use.
+func NewServer(home Home, device string, idle time.Duration, log *slog.Logger) *Server {
 	s := &Server{turns: newTurns(home.path(turnModel), idle)}
 	s.style.Store(wording.Tidy)
+	start := func(args []string, warm func(context.Context, *openai.Client) error) (program, error) {
+		return startLlama(home.llama(), args, home.waysToRun(context.Background(), device), warm)
+	}
 	s.speech = newOnDemand(func() (program, error) {
-		return startLlama(home.llama(), speechArgs(home), warmSpeech)
+		return start(speechArgs(home), warmSpeech)
 	}, idle)
 	s.cleanup = newOnDemand(func() (program, error) {
 		// It puts as much of itself on the graphics card as there is room for. To see
 		// that, the other one has to be there.
 		s.speech.settle()
-		return startLlama(home.llama(), cleanupArgs(home), s.warmCleanup)
+		return start(cleanupArgs(home), s.warmCleanup)
 	}, idle)
 	s.dictation = dictation.NewService(transcriber(clientFor(s.speech)), cleaner(clientFor(s.cleanup)), log)
 	return s

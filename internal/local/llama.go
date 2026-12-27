@@ -51,9 +51,6 @@ func sharing(cpus int) []string {
 	return []string{"--threads", strconv.Itoa(min(mostThreads, (cpus+1)/2)), "--poll", "0"}
 }
 
-// onProcessor keeps everything off the graphics card.
-var onProcessor = []string{"--device", "none", "--no-mmproj-offload"}
-
 // llama is llama.cpp's server, running with one model. It is asked through a
 // socket in a folder that only the user can open, not over the network.
 type llama struct {
@@ -64,17 +61,20 @@ type llama struct {
 }
 
 // startLlama runs the program with a model, and returns once warm has gone well.
-// It uses the graphics card if there is one that can do it, and the processor if
-// not, such as when a game has taken all of the card's memory.
-func startLlama(path string, args []string, warm func(ctx context.Context, api *openai.Client) error) (program, error) {
-	ready, err := tryLlama(path, args, warm)
-	if err != nil && !errors.Is(err, ErrNotInstalled) {
-		ready, err = tryLlama(path, slices.Concat(args, onProcessor), warm)
+// Each of ways is more arguments to try it with, until one works.
+func startLlama(path string, args []string, ways [][]string, warm func(ctx context.Context, api *openai.Client) error) (program, error) {
+	var problem error
+	for _, way := range ways {
+		ready, err := tryLlama(path, slices.Concat(args, way), warm)
+		if err == nil {
+			return ready, nil
+		}
+		problem = err
+		if errors.Is(err, ErrNotInstalled) {
+			break
+		}
 	}
-	if err != nil {
-		return nil, err
-	}
-	return ready, nil
+	return nil, problem
 }
 
 // tryLlama is startLlama for one way to run the program.

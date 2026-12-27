@@ -17,9 +17,9 @@ function argumentsFor(command, isSmall) {
 export class LocalAI {
     /**
      * @param {boolean} isSmall - whether it is about the smaller models
-     * @returns {Promise<{installed: boolean, total: number, missing: number, used: number, card: boolean}>}
-     *     what is downloaded of them, in bytes, what all downloads take up, and whether there is a
-     *     graphics card to run it on
+     * @returns {Promise<{installed: boolean, total: number, missing: number, used: number, cards: string[]}>}
+     *     what is downloaded of them, in bytes, what all downloads take up, and the names of the
+     *     graphics cards to run it on, once that is known
      */
     async loadStatus(isSmall) {
         return JSON.parse(await runProgram(argumentsFor('status', isSmall)));
@@ -71,6 +71,16 @@ export class LocalAI {
      */
     turnOff() {
         return runProgram(['local', 'off']);
+    }
+
+    /**
+     * Changes what the models run on, now or once they are used.
+     *
+     * @param {string} device - the name of a graphics card, or another device that yap-man knows
+     * @returns {Promise} rejected with an Error for the user if it cannot be changed
+     */
+    runOn(device) {
+        return runProgram(['local', 'device', device]);
     }
 
     /**

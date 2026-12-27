@@ -4,7 +4,7 @@ import {runProgram} from '../engine/runProgram.js';
 
 const FILE = GLib.build_filenamev([GLib.get_user_config_dir(), 'yap-man', 'config.json']);
 
-const EMPTY = {local: false, small: false, server: '', key: ''};
+const EMPTY = {local: false, small: false, device: '', server: '', key: ''};
 
 /**
  * The server that Yap Man uses. The yap-man program saves it and tries it, so
@@ -12,8 +12,9 @@ const EMPTY = {local: false, small: false, server: '', key: ''};
  */
 export class Connection {
     /**
-     * @returns {{local: boolean, small: boolean, server: string, key: string}} what is saved: whether to
-     *     do without the server, whether with smaller models, and what the server is; empty if nothing is
+     * @returns {{local: boolean, small: boolean, device: string, server: string, key: string}} what is
+     *     saved: whether to do without the server, whether with smaller models, what those run on, and
+     *     what the server is; empty if nothing is
      */
     load() {
         try {

@@ -75,6 +75,9 @@ from there the next time.
 - **Smaller models** is for a weaker computer: a 2.8 GB download, and about 3.5 GB
   of memory, so that a graphics card with 4 GB can do. They make a few more
   mistakes. What does not fit on the card runs on the processor.
+- **Run on** chooses between the graphics cards and the CPU. **Automatic** takes a
+  dedicated card before the one in the processor. If a card cannot do it, the
+  processor does.
 - Turning it off goes back to the server and frees the memory within seconds. It
   keeps the download. **Delete** gets the space back.
 
