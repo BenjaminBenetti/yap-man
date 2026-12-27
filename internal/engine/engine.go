@@ -6,6 +6,7 @@ import (
 
 	"github.com/BenjaminBenetti/yap-man/internal/audio"
 	"github.com/BenjaminBenetti/yap-man/internal/draft"
+	"github.com/BenjaminBenetti/yap-man/internal/spoken"
 	"github.com/BenjaminBenetti/yap-man/internal/turn"
 	"github.com/BenjaminBenetti/yap-man/internal/wording"
 )
@@ -25,6 +26,10 @@ const (
 	noiseQuiet = 300 * time.Millisecond
 	// longestDoubt is how long a text waits for whether a sound is talking.
 	longestDoubt = 2 * time.Second
+	// patience is how long it has to be quiet before a text that is not rewritten
+	// is handed over. Rewriting takes seconds, in which people can go on after a
+	// pause; without it the text would be gone before they do.
+	patience = 2500 * time.Millisecond
 	// joinable is the longest turn that what is said next is still added to. It
 	// leaves room below the longest turn, or talk without end would never be sent.
 	joinable = 4 * time.Minute
@@ -83,7 +88,7 @@ type session struct {
 	// unsure is set while there is a sound and sent is on its way: someone goes on
 	// talking, or puts down a cup.
 	unsure bool
-	// ready hands over the text of sent, which came while that was unsure.
+	// ready hands over the text of sent, which is held back for now.
 	ready func()
 }
 
@@ -95,6 +100,8 @@ type job struct {
 	style  wording.Style
 	submit bool
 	said   *utterance
+	// due is when its text can be handed over; zero if that is at once.
+	due time.Time
 }
 
 // New returns an Engine.
@@ -226,6 +233,9 @@ func (e *Engine) hearTurn(ctx context.Context, from *session, pcm []byte) {
 		}
 		from.talking = true
 		from.turnID++
+		if from.ready != nil {
+			e.limitDoubt(ctx, from)
+		}
 	case turn.Paused:
 		if !from.unsure {
 			e.judge(ctx, from)
@@ -267,7 +277,14 @@ func (e *Engine) ignore(from *session) {
 	from.turns.Finish()
 	e.drop(from.said)
 	from.said = nil
-	e.handOver(from)
+	e.release(from)
+}
+
+// release hands over a text that was held back, unless it still has to wait.
+func (e *Engine) release(from *session) {
+	if from.ready != nil && !from.unsure && time.Until(from.sent.due) <= 0 {
+		e.handOver(from)
+	}
 }
 
 // handOver lets go of a text that was held back, if there is one.
@@ -332,7 +349,11 @@ func (e *Engine) finishTurn(from *session) {
 		e.goOn(from)
 	}
 	from.talking = false
-	sent := &job{pcm: from.turns.Finish(), style: from.style, submit: true, said: from.said}
+	sent := &job{style: from.style, submit: true, said: from.said}
+	if sent.style == wording.AsSaid {
+		sent.due = time.Now().Add(patience - from.turns.Quiet())
+	}
+	sent.pcm = from.turns.Finish()
 	from.said = nil
 	if e.submit(sent) {
 		from.sent = sent
@@ -446,23 +467,48 @@ func (e *Engine) work(ctx context.Context) {
 	}
 }
 
-// holdBack keeps a text while a sound may still become a part of it, and reports
-// whether it does.
+// holdBack keeps a text while more may still become a part of it, and reports
+// whether it does. Nobody goes on after "stop", and that is always urgent.
+//
+//	text ─► quiet for long enough? ─ yes ─► a sound that may be talking? ─ no ─► gone
+//	        └ no: until due                 └ yes: until weighed, or longestDoubt
 func (e *Engine) holdBack(ctx context.Context, done *job, text string, err error) bool {
 	from := e.session
-	if from == nil || !from.unsure || from.sent != done || err != nil {
+	if from == nil || from.sent != done || err != nil {
+		return false
+	}
+	wait := time.Until(done.due)
+	if !from.unsure && wait <= 0 || done.style == wording.AsSaid && spoken.IsStop(text) {
 		return false
 	}
 	from.ready = func() { e.finished(done, text, nil) }
+	if from.unsure {
+		e.limitDoubt(ctx, from)
+	}
+	if wait > 0 {
+		time.AfterFunc(wait, func() {
+			e.send(ctx, func() {
+				if from.sent == done {
+					e.release(from)
+				}
+			})
+		})
+	}
+	return true
+}
+
+// limitDoubt hands over the text that is held back if nobody can tell for long
+// whether the sound in progress is talking.
+func (e *Engine) limitDoubt(ctx context.Context, from *session) {
+	id := from.turnID
 	time.AfterFunc(longestDoubt, func() {
 		e.send(ctx, func() {
-			if from.unsure && from.sent == done {
+			if from.unsure && from.turnID == id && from.ready != nil {
 				from.unsure = false
 				e.handOver(from)
 			}
 		})
 	})
-	return true
 }
 
 // finished hands over the text of one recording.

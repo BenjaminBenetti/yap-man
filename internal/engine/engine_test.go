@@ -55,11 +55,13 @@ func (m *fakeMic) Record(ctx context.Context, sink func([]byte)) error {
 
 // fakeServer numbers the recordings it gets, and judges pauses as it is told.
 type fakeServer struct {
-	mu       sync.Mutex
-	got      []time.Duration
-	err      error
-	ended    bool
-	turnErr  error
+	mu      sync.Mutex
+	got     []time.Duration
+	err     error
+	ended   bool
+	turnErr error
+	// says is the text of every recording; numbered ones if it is empty.
+	says     string
 	judgings int
 	drafts   int
 	release  chan struct{}
@@ -81,6 +83,9 @@ func (s *fakeServer) Dictate(ctx context.Context, pcm []byte, style wording.Styl
 	s.got = append(s.got, audio.Duration(pcm))
 	if s.err != nil {
 		return "", s.err
+	}
+	if s.says != "" {
+		return s.says, nil
 	}
 	text := "text " + string(rune('0'+len(s.got)))
 	if style != "" {
@@ -539,6 +544,82 @@ func TestHandsFreeDoubt(t *testing.T) {
 		r.expectNothing()
 		r.say(noise(40, 200*time.Millisecond))
 		r.expect(Event{Event: "text", Text: "text 1", Submit: true})
+	})
+}
+
+// TestHandsFreePatience checks that a text that is not rewritten, and so is there
+// at once, still leaves time to go on after a pause.
+func TestHandsFreePatience(t *testing.T) {
+	const second = time.Second
+	tests := []struct {
+		name string
+		says string
+		// sounds are played one after another. Then the text must be there, and
+		// not before.
+		sounds [][]byte
+		// want is how much of the sound is in the text, about. Of a pause, some is
+		// left out.
+		want time.Duration
+	}{
+		{"done", "", [][]byte{talking(second), noise(0, patience)}, second},
+		{"a pause", "", [][]byte{talking(second), noise(0, 2*second), talking(second), noise(0, patience)}, 3 * second},
+		{"pauses", "", [][]byte{talking(second), noise(0, 2*second), talking(second), noise(0, 2*second), talking(second), noise(0, patience)}, 5 * second},
+		{"stop", "Stop.", [][]byte{talking(second), noise(0, 700*time.Millisecond)}, second},
+	}
+	for _, tt := range tests {
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t, &fakeServer{ended: true, says: tt.says})
+			r.commands <- Command{Command: "start", Mode: HandsFree, Style: wording.AsSaid}
+			r.expect(Event{Event: "state", State: Listening})
+			r.say(noise(0, second))
+			last := len(tt.sounds) - 1
+			for _, sound := range tt.sounds[:last] {
+				r.say(sound)
+			}
+			r.say(tt.sounds[last][:len(tt.sounds[last])-audio.Bytes(100*time.Millisecond)])
+			if tt.says == "" {
+				r.expectNothing()
+			}
+			r.say(noise(0, 200*time.Millisecond))
+			select {
+			case got := <-r.events:
+				if got.Event != "text" || !got.Submit {
+					t.Errorf("%s: got %+v", tt.name, got)
+				}
+			case <-time.After(100 * time.Millisecond):
+				t.Fatalf("%s: no text", tt.name)
+			}
+			r.expectNothing()
+			texts := r.server.texts()
+			if got := texts[len(texts)-1]; got < tt.want || got > tt.want+1500*time.Millisecond {
+				t.Errorf("%s: the text is of %v, want about %v", tt.name, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestHandsFreePatienceNoise checks that a cup does not hurry a text that waits,
+// and does not hold it up for long either.
+func TestHandsFreePatienceNoise(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, &fakeServer{ended: true})
+		r.commands <- Command{Command: "start", Mode: HandsFree, Style: wording.AsSaid}
+		r.expect(Event{Event: "state", State: Listening})
+		r.say(noise(0, time.Second))
+		r.say(talking(time.Second))
+		r.server.mu.Lock()
+		r.server.reading = make(chan string)
+		r.server.mu.Unlock()
+		r.say(noise(0, 800*time.Millisecond))
+		r.say(noise(40, 300*time.Millisecond))
+		for range 2 {
+			r.server.reading <- ""
+			r.say(noise(0, 400*time.Millisecond))
+		}
+		r.expectNothing()
+		r.say(noise(0, 700*time.Millisecond))
+		r.expect(Event{Event: "text", Text: "text 1 as-said", Submit: true})
+		r.expectNothing()
 	})
 }
 
