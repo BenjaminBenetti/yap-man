@@ -1,14 +1,10 @@
-import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import Mtk from 'gi://Mtk';
-import Shell from 'gi://Shell';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {monitorInUse} from '../ui/monitorInUse.js';
-
-Gio._promisify(Shell.Screenshot, 'composite_to_stream');
+import {takeStagePicture} from '../ui/stagePicture.js';
 
 // The longest side of a picture. More is slower, and models do not see more.
 const LONGEST = 1920;
@@ -127,31 +123,15 @@ export class Screen {
     }
 
     /**
-     * Draws a part of the stage once more, without our own signs, and saves it.
+     * Takes a picture without our own signs.
      *
-     * @param {object} area - the part: x, y, width, height
+     * @param {object} area - the part of the stage: x, y, width, height
      * @param {number} scale - how large to draw it
      * @param {Gio.File} file - where to save it, as PNG
      */
-    async _save({x, y, width, height}, scale, file) {
-        const hidden = this._getHidden().map(actor => [actor, actor.opacity]);
-        // Nothing is drawn on the monitors before this function gives up control.
-        hidden.forEach(([actor]) => { actor.opacity = 0; });
-        let content;
-        try {
-            // Pictures have ordinary colors, also of a monitor that shows more of them.
-            const colors = Clutter.ColorStateParams.new(global.stage.get_context(),
-                Clutter.Colorspace.SRGB, Clutter.TransferFunction.SRGB);
-            content = global.stage.paint_to_content(new Mtk.Rectangle({x, y, width, height}), scale, colors,
-                Clutter.PaintFlag.CLEAR | Clutter.PaintFlag.FORCE_CURSORS);
-        } finally {
-            hidden.forEach(([actor, opacity]) => { actor.opacity = opacity; });
-        }
-        const texture = content.get_texture();
+    async _save(area, scale, file) {
         const stream = file.replace(null, false, Gio.FileCreateFlags.PRIVATE, null);
-        await Shell.Screenshot.composite_to_stream(texture, 0, 0, texture.get_width(), texture.get_height(),
-            1, null, 0, 0, 1, stream);
-        stream.close(null);
+        await takeStagePicture(area, scale, this._getHidden(), stream);
     }
 }
 

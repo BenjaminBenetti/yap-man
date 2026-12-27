@@ -66,6 +66,9 @@ configure() {
   gsettings set org.gnome.desktop.session idle-delay 0
   gsettings set org.gnome.desktop.screensaver lock-enabled false
   gsettings set org.gnome.TextEditor restore-session false
+  # Something to see through glass.
+  gsettings set org.gnome.desktop.background picture-uri "file://$HERE/wallpaper.jpg"
+  gsettings set org.gnome.desktop.background picture-uri-dark "file://$HERE/wallpaper.jpg"
   local extensions="$HOME/.local/share/gnome-shell/extensions"
   mkdir -p "$extensions"
   cp -RT "$HERE/shell-extension" "$extensions/test-desktop@yap-man"

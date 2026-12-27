@@ -86,7 +86,7 @@ class YapManControlSign extends St.BoxLayout {
         this.add_child(this._answer);
         this._look = null;
         Main.layoutManager.addTopChrome(this);
-        new Glass(allWindows(), RADIUS).follow(this);
+        new Glass(allWindows(), {radius: RADIUS}).follow(this);
     }
 
     /**

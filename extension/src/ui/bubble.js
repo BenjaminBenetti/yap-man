@@ -57,7 +57,7 @@ class YapManBubble extends St.BoxLayout {
         this.connect('notify::visible', () => this._stayOnTop(this.visible));
         this.connect('destroy', () => this._stayOnTop(false));
         Main.layoutManager.addTopChrome(this);
-        new Glass(allWindows(), RADIUS).follow(this);
+        new Glass(allWindows(), {radius: RADIUS}).follow(this);
     }
 
     /**

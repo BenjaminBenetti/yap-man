@@ -3,6 +3,7 @@ import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 
 import {ProgramProcess} from '../engine/programProcess.js';
+import {isLight} from '../glass/brightness.js';
 import {Panel} from './panel.js';
 
 // How long a page may take to show.
@@ -20,11 +21,11 @@ const LINKS = /^(https?|mailto):/i;
 export class Panels {
     /**
      * @param {string} viewer - path of viewer.js
-     * @param {number} radius - how round the corners are, as in viewer.js
+     * @param {object} look - how the glass looks, see Glass; the radius is as in viewer.js
      */
-    constructor(viewer, radius) {
+    constructor(viewer, look) {
         this._viewer = viewer;
-        this._radius = radius;
+        this._look = look;
         this._entries = new Map();
         this._process = new ProgramProcess(() => this._launch(), event => this._handle(event));
         global.display.connectObject('window-created', (_display, window) => this._greet(window), this);
@@ -69,6 +70,19 @@ export class Panels {
      */
     get(id) {
         return this._entries.get(id)?.panel ?? undefined;
+    }
+
+    /**
+     * Makes a panel and its page light where it is light behind them.
+     *
+     * @param {string} id - which one
+     * @param {object} area - where it goes: x, y, width, height
+     */
+    async suit(id, area) {
+        const light = await isLight(area, [], false);
+        this.get(id)?.setLight(light);
+        if (this._entries.has(id))
+            this._process.send({command: 'suit', id, isLight: light});
     }
 
     /**
@@ -135,7 +149,7 @@ export class Panels {
             return;
         window.disconnectObject(this);
         entry.panel?.destroy();
-        entry.panel = new Panel(window, this._radius, size => this._entries.get(id)?.getPlace(size) ?? {x: 0, y: 0});
+        entry.panel = new Panel(window, this._look, size => this._entries.get(id)?.getPlace(size) ?? {x: 0, y: 0});
         window.connectObject('unmanaging', () => {
             if (this.get(id)?.isOf(window))
                 this._lose(id);

@@ -7,8 +7,8 @@ import {Panels} from '../present/panels.js';
 import {placeNotes} from './placement.js';
 import {Pointer} from './pointer.js';
 
-// As in viewer.js.
-const RADIUS = 20;
+// The radius is as in viewer.js.
+const LOOK = {radius: 20};
 
 const WIDEST = 340;
 
@@ -31,7 +31,7 @@ export class Annotator {
      *     picture and the monitor, and returns x, y, width and height
      */
     constructor(viewer, toArea) {
-        this._panels = new Panels(viewer, RADIUS);
+        this._panels = new Panels(viewer, LOOK);
         this._toArea = toArea;
         this._notes = new Map();
         this._count = 0;
@@ -56,7 +56,7 @@ export class Annotator {
         try {
             const targets = notes.map(note => this._toArea(note, monitor));
             const shown = await Promise.all(notes.map(({html}, index) => this._load(html, targets[index])));
-            this._arrange(shown);
+            await this._arrange(shown);
             return {text: notes.length === 1 ? 'They see the note now.' : `They see the ${notes.length} notes now.`};
         } catch (error) {
             this.clear();
@@ -109,9 +109,14 @@ export class Annotator {
      *
      * @param {object[]} notes - all of them, on the same monitor
      */
-    _arrange(notes) {
+    async _arrange(notes) {
         const places = placeNotes(notes, notes[0].area);
+        await Promise.all(notes.map(({id, size}, index) =>
+            this._panels.suit(id, {...places[index], ...size})));
         notes.forEach((note, index) => {
+            // One may have been removed meanwhile.
+            if (!this._notes.has(note.id))
+                return;
             note.place = places[index];
             this._panels.get(note.id)?.appear();
             note.pointer = new Pointer();

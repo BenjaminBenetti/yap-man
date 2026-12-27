@@ -1,12 +1,17 @@
-/** How a page looks that brings no style of its own: light on dark glass. */
+/** How a page looks that brings no style of its own: white on dark glass, and black on light glass. */
 const STYLE = `
     :root {
         color-scheme: dark;
-        --accent: #ffc21a; --red: #ff6b6b; --yellow: #f6c945; --green: #6fdc8c; --blue: #78b7ff;
-        --dim: rgba(255, 255, 255, 0.68); --pane: rgba(255, 255, 255, 0.09); --line: rgba(255, 255, 255, 0.16);
+        --text: #fff; --accent: #ffc21a; --red: #ff6b6b; --yellow: #f6c945; --green: #6fdc8c; --blue: #78b7ff;
+        --dim: rgba(255, 255, 255, 0.68); --pane: rgba(255, 255, 255, 0.09); --line: rgba(255, 255, 255, 0.18);
+    }
+    :root.light {
+        color-scheme: light;
+        --text: #17171c; --accent: #9a5b00; --red: #c4262b; --yellow: #8a6400; --green: #14783a; --blue: #0a5fc2;
+        --dim: rgba(20, 20, 28, 0.68); --pane: rgba(255, 255, 255, 0.42); --line: rgba(20, 20, 28, 0.16);
     }
     html {
-        background: transparent; color: #fff;
+        background: transparent; color: var(--text);
         font: 16px/1.5 "Adwaita Sans", Inter, Cantarell, system-ui, sans-serif;
         overflow-wrap: break-word;
     }
@@ -24,7 +29,7 @@ const STYLE = `
     tr:last-child td { border-bottom: 0; }
     code, pre { font-family: "Adwaita Mono", monospace; font-size: 0.92em; }
     code { padding: 2px 6px; border-radius: 7px; background: var(--pane); }
-    pre { padding: 14px 18px; border-radius: 14px; background: rgba(0, 0, 0, 0.28); overflow-x: auto; }
+    pre { padding: 14px 18px; border-radius: 14px; background: var(--pane); overflow-x: auto; }
     pre code { padding: 0; background: none; }
     blockquote { padding-left: 16px; border-left: 3px solid var(--accent); color: var(--dim); }
     hr { height: 1px; margin: 1.5em 0; border: 0; background: var(--line); }
@@ -32,7 +37,7 @@ const STYLE = `
         padding: 8px 16px; border: 1px solid var(--line); border-radius: 12px;
         background: var(--pane); color: inherit; font: inherit;
     }
-    button { cursor: pointer; } button:hover { background: rgba(255, 255, 255, 0.18); }
+    button { cursor: pointer; } button:hover { background: var(--line); }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin: 0 0 1em; }
     .card {
         padding: 16px 20px; border: 1px solid var(--line); border-radius: 18px; background: var(--pane);
@@ -44,7 +49,7 @@ const STYLE = `
     ::-webkit-scrollbar { width: 10px; }
     ::-webkit-scrollbar-thumb {
         border: 3px solid transparent; border-radius: 9px;
-        background: rgba(255, 255, 255, 0.35) padding-box;
+        background: var(--dim) padding-box;
     }
 `;
 

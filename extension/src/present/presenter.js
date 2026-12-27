@@ -6,8 +6,8 @@ import {Panels} from './panels.js';
 
 const ID = 'yap-man-sheet';
 
-// As in viewer.js.
-const RADIUS = 30;
+// The radius is as in viewer.js. What is large is thicker and softer.
+const LOOK = {radius: 30, blur: 10, thickness: 52};
 
 const WIDTH = 760;
 const NARROWEST = 240;
@@ -23,7 +23,7 @@ export class Presenter {
      *     the event
      */
     constructor(viewer, isAgent) {
-        this._panels = new Panels(viewer, RADIUS);
+        this._panels = new Panels(viewer, LOOK);
         this._dismissal = new Dismissal(
             (x, y) => this._panels.get(ID)?.contains(x, y) ?? true, isAgent, () => this.close());
     }
@@ -43,17 +43,20 @@ export class Presenter {
             return {text: wasThere ? 'It is closed.' : 'There was nothing to close.'};
         }
         const area = Main.layoutManager.getWorkAreaForMonitor(monitorInUse());
+        const getPlace = panel => ({
+            x: area.x + (area.width - panel.width) / 2, y: area.y + (area.height - panel.height) / 2,
+        });
         try {
             const size = await this._panels.show(ID, {
                 html,
                 width: Math.round(Math.min(Math.max(width ?? WIDTH, NARROWEST), area.width * MOST)),
                 maxHeight: Math.round(area.height * MOST),
             }, {
-                getPlace: panel => ({
-                    x: area.x + (area.width - panel.width) / 2, y: area.y + (area.height - panel.height) / 2,
-                }),
+                getPlace,
                 onClose: () => this._dismissal.disable(),
             });
+            // It keeps that: what is large would be a distraction if it changed.
+            await this._panels.suit(ID, {...getPlace(size), ...size});
             this._panels.get(ID)?.appear();
             this._dismissal.enable();
             return {text: `They see it now, ${size.width}×${size.height} pixels large.${

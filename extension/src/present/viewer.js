@@ -3,8 +3,8 @@
  * as GNOME Shell itself cannot show a page. JSON lines, both ways:
  *
  *   {command: show, id, html, isNote, width, maxHeight}  ─►  {event: shown, id, width, height, isCut}
- *   {command: hide, id}                                      {event: link, id, uri}
- *                                                            {event: click, id}
+ *   {command: suit, id, isLight}                             {event: link, id, uri}
+ *   {command: hide, id}                                      {event: click, id}
  */
 import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio';
@@ -68,6 +68,14 @@ class Page {
         this._view.load_html(dress(html, this._isNote), ADDRESS);
         // The page is only laid out in a window that is there.
         this._window.set_visible(true);
+    }
+
+    /**
+     * @param {boolean} isLight - whether it is on light glass, for black text
+     */
+    suit(isLight) {
+        this._view.evaluate_javascript(`document.documentElement.classList.toggle('light', ${Boolean(isLight)})`,
+            -1, null, null, null, null);
     }
 
     /** Closes the window. */
@@ -155,12 +163,16 @@ class Viewer {
     }
 
     /**
-     * @param {object} command - show or hide
+     * @param {object} command - show, suit or hide
      */
-    carryOut({command, id, isNote, ...page}) {
+    carryOut({command, id, isNote, isLight, ...page}) {
         if (command === 'hide') {
             this._pages.get(id)?.destroy();
             this._pages.delete(id);
+            return;
+        }
+        if (command === 'suit') {
+            this._pages.get(id)?.suit(isLight);
             return;
         }
         if (!this._pages.has(id))

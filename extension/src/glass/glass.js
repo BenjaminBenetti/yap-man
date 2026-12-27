@@ -3,11 +3,18 @@ import GObject from 'gi://GObject';
 import Shell from 'gi://Shell';
 
 import {Lens} from './lens.js';
+import {Tone} from './tone.js';
 
 // Room around the pane, for its shadow.
 const MARGIN = 30;
 
-const BLUR = 34;
+const CLEAR = 5;
+const THIN = 34;
+
+const TURN_MS = 260;
+
+// On actors on glass, while it is light. See stylesheet.css.
+const LIGHT_CLASS = 'yap-man-light';
 
 /**
  * A pane of glass. It shows what is behind it, blurred and bent at the rim. GNOME
@@ -20,26 +27,30 @@ export const Glass = GObject.registerClass(
 class YapManGlass extends Clutter.Actor {
     /**
      * @param {Clutter.Actor} backdrop - draws the whole stage, or as much of it as is behind
-     * @param {number} radius - of the corners, at most
+     * @param {object} look - how it looks
+     * @param {number} look.radius - of the corners, at most
+     * @param {number} [look.blur] - how much to blur what is behind: more behind more text
+     * @param {number} [look.thickness] - how thick it is, in pixels
      */
-    _init(backdrop, radius) {
+    _init(backdrop, {radius, blur = CLEAR, thickness = THIN}) {
         super._init({reactive: false, clip_to_allocation: true});
         this._radius = radius;
         this._backdrop = backdrop;
         this._blurred = new Clutter.Actor({clip_to_allocation: true});
         this._blurred.add_child(backdrop);
         this._blurred.add_effect(new Shell.BlurEffect({
-            mode: Shell.BlurMode.ACTOR, radius: BLUR, brightness: 1,
+            mode: Shell.BlurMode.ACTOR, radius: blur, brightness: 1,
         }));
         this.add_child(this._blurred);
-        this._lens = new Lens(MARGIN);
+        this._lens = new Lens({margin: MARGIN, thickness});
         this.add_effect(this._lens);
     }
 
     /**
      * Puts it behind an actor, and keeps it there: it moves, grows, fades and goes with it.
+     * Both turn light where it is light behind them.
      *
-     * @param {Clutter.Actor} actor - what is on the glass; it has a parent
+     * @param {St.Widget} actor - what is on the glass; it has a parent
      */
     follow(actor) {
         actor.get_parent().insert_child_below(this, actor);
@@ -48,7 +59,26 @@ class YapManGlass extends Clutter.Actor {
             this.add_constraint(new Clutter.BindConstraint({source: actor, coordinate, offset}));
         for (const property of ['visible', 'opacity'])
             actor.bind_property(property, this, property, GObject.BindingFlags.SYNC_CREATE);
-        actor.connect('destroy', () => this.destroy());
+        const tone = new Tone(actor, isLight => {
+            this.setLight(isLight);
+            if (isLight)
+                actor.add_style_class_name(LIGHT_CLASS);
+            else
+                actor.remove_style_class_name(LIGHT_CLASS);
+        });
+        actor.connect('destroy', () => {
+            tone.destroy();
+            this.destroy();
+        });
+    }
+
+    /**
+     * @param {boolean} isLight - whether it is for black text, and not for white text
+     */
+    setLight(isLight) {
+        this.ease_property('@effects.lens.light', isLight ? 1 : 0, {
+            duration: TURN_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+        });
     }
 
     /**

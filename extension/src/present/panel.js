@@ -11,10 +11,10 @@ const SMALLER = 0.95;
 export class Panel {
     /**
      * @param {Meta.Window} window - the window
-     * @param {number} radius - how round its corners are
+     * @param {object} look - how the glass looks, see Glass
      * @param {Function} getPlace - returns where to put it, {x, y}, for a {width, height}
      */
-    constructor(window, radius, getPlace) {
+    constructor(window, look, getPlace) {
         this._window = window;
         this._getPlace = getPlace;
         this._actor = window.get_compositor_private();
@@ -26,9 +26,16 @@ export class Panel {
         this._actor.connectObject('first-frame', () => window.make_above(), this);
         this._actor.set({opacity: 0});
         this._actor.set_pivot_point(0.5, 0.5);
-        this._glass = new Glass(new BehindWindow(this._actor), radius);
+        this._glass = new Glass(new BehindWindow(this._actor), look);
         this._actor.insert_child_at_index(this._glass, 0);
         window.connectObject('size-changed', () => this.place(), this);
+    }
+
+    /**
+     * @param {boolean} isLight - whether its glass is light
+     */
+    setLight(isLight) {
+        this._glass.setLight(isLight);
     }
 
     /** Lets people see it. */
