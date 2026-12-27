@@ -3,7 +3,18 @@ import Gio from 'gi://Gio';
 import Mtk from 'gi://Mtk';
 import Shell from 'gi://Shell';
 
+import {EventEmitter} from 'resource:///org/gnome/shell/misc/signals.js';
+
 Gio._promisify(Shell.Screenshot, 'composite_to_stream');
+
+/**
+ * Says 'taken' after each picture, before the monitors are drawn again.
+ *
+ * GNOME draws all of the stage for a picture, but windows only where the picture is.
+ * An effect that keeps what it drew, such as a blur, then keeps nothing but black, and
+ * takes it for what belongs on the monitors. Whatever has one must draw it again.
+ */
+export const stagePictures = new EventEmitter();
 
 /**
  * Draws a part of the stage once more, without one layer, and writes it down as PNG.
@@ -26,6 +37,7 @@ export async function takeStagePicture({x, y, width, height}, scale, hidden, str
             Clutter.PaintFlag.CLEAR | Clutter.PaintFlag.FORCE_CURSORS);
     } finally {
         hidden?.set_opacity(255);
+        stagePictures.emit('taken');
     }
     const texture = content.get_texture();
     await Shell.Screenshot.composite_to_stream(texture, 0, 0, texture.get_width(), texture.get_height(),

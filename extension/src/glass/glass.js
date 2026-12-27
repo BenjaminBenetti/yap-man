@@ -2,6 +2,7 @@ import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
 import Shell from 'gi://Shell';
 
+import {stagePictures} from '../ui/stagePicture.js';
 import {Lens} from './lens.js';
 import {Tone} from './tone.js';
 
@@ -42,6 +43,7 @@ class YapManGlass extends Clutter.Actor {
             mode: Shell.BlurMode.ACTOR, radius: blur, brightness: 1,
         }));
         this.add_child(this._blurred);
+        stagePictures.connectObject('taken', () => this._blurred.queue_redraw(), this);
         this._lens = new Lens({margin: MARGIN, thickness});
         this.add_effect(this._lens);
         this.connect('resource-scale-changed', () => this.queue_relayout());
