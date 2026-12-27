@@ -9,7 +9,8 @@ const PROGRAM = GLib.build_filenamev([GLib.get_home_dir(), '.local', 'bin', 'yap
  */
 export class EngineProcess {
     /**
-     * @param {Function} onEvent - called with each event from the engine
+     * @param {Function} onEvent - called with each event from the engine, and with an "ended"
+     *     event if the engine ends by itself
      */
     constructor(onEvent) {
         this._onEvent = onEvent;
@@ -75,7 +76,7 @@ export class EngineProcess {
                 return;
             if (line === null) {
                 this.stop();
-                this._onEvent({event: 'state', state: 'idle'});
+                this._onEvent({event: 'ended'});
                 return;
             }
             try {

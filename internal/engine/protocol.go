@@ -26,8 +26,8 @@ const (
 
 // Command is one line from the desktop.
 type Command struct {
-	// Command is "start", "stop" or "cancel". stop keeps what was said, and
-	// cancel drops it.
+	// Command is "start", "stop", "discard" or "cancel". stop keeps what was
+	// said, discard drops it, and cancel drops the texts that are on their way too.
 	Command string `json:"command"`
 	// Mode is for start.
 	Mode Mode `json:"mode,omitempty"`
@@ -49,15 +49,20 @@ const (
 // Event is one line to the desktop. Exactly one of the pointer fields and State
 // is set, as named by Event.
 type Event struct {
-	// Event is "state", "level", "text" or "error".
+	// Event is "state", "level", "draft", "text", "dropped" or "error".
 	Event string `json:"event"`
-	State State  `json:"state,omitempty"`
+	// ID tells the things that are said apart. Each has any number of drafts,
+	// and then either a text or a dropped event.
+	ID    int   `json:"id,omitempty"`
+	State State `json:"state,omitempty"`
 	// Talking is whether someone is speaking right now; with a level.
 	Talking bool `json:"talking,omitempty"`
 	// Level is how loud the microphone is, from 0 to 1.
 	Level float64 `json:"level,omitempty"`
-	// Text is what to put in the focused app.
+	// Text is what to put in the focused app; with a draft, the words so far.
 	Text string `json:"text,omitempty"`
+	// Final is set on a draft when nothing more is said, and the text is next.
+	Final bool `json:"final,omitempty"`
 	// Submit asks for Enter to be pressed after the text.
 	Submit bool `json:"submit,omitempty"`
 	// Message says what went wrong, worded for the person dictating.

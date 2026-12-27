@@ -1,27 +1,31 @@
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
-import Shell from 'gi://Shell';
 import St from 'gi://St';
+
+import {isTerminal} from './focusedApp.js';
 
 const CLIPBOARD = St.ClipboardType.CLIPBOARD;
 
 // Apps read the clipboard some time after they see the keys.
 const BEFORE_PASTE_MS = 40;
 const BEFORE_ENTER_MS = 150;
+const AFTER_ENTER_MS = 60;
 const BEFORE_RESTORE_MS = 600;
 
 /**
  * Puts text into whatever has keyboard focus, wherever the mouse is.
  *
- * The text is pasted, because that works in every app and at any length. The
- * clipboard gets its old content back afterwards.
+ * Most apps take text directly. For the others it is pasted, and the clipboard
+ * gets its old content back afterwards.
  */
 export class Typist {
     /**
      * @param {VirtualKeyboard} keyboard - presses the keys
+     * @param {AppText} appText - puts text into apps that take it directly
      */
-    constructor(keyboard) {
+    constructor(keyboard, appText) {
         this._keyboard = keyboard;
+        this._appText = appText;
         this._clipboard = St.Clipboard.get_default();
         this._queue = Promise.resolve();
         this._waits = new Map();
@@ -32,14 +36,14 @@ export class Typist {
      *
      * @param {string} text - what to type
      * @param {boolean} pressEnter - whether to press Enter afterwards
-     * @returns {Promise} done when the clipboard is back to what it was
+     * @returns {Promise} done when the next text can be typed
      */
     type(text, pressEnter) {
         this._queue = this._queue
-            .then(() => this._paste(text, pressEnter))
+            .then(() => this._canTakeDirectly(text) ? this._give(text, pressEnter) : this._paste(text, pressEnter))
             .catch(error => {
                 if (!this._destroyed)
-                    console.error('yap-man: pasting failed', error);
+                    console.error('yap-man: typing failed', error);
             });
         return this._queue;
     }
@@ -55,6 +59,29 @@ export class Typist {
     }
 
     /**
+     * @param {string} text - what to type
+     * @returns {boolean} whether the focused app takes it without the clipboard
+     */
+    _canTakeDirectly(text) {
+        // A terminal would run each line; a paste it keeps together.
+        return this._appText.isAvailable && !(text.includes('\n') && isTerminal());
+    }
+
+    /**
+     * @param {string} text - what to type
+     * @param {boolean} pressEnter - whether to press Enter afterwards
+     */
+    async _give(text, pressEnter) {
+        this._appText.type(text);
+        if (pressEnter) {
+            await this._wait(BEFORE_ENTER_MS);
+            this._keyboard.press(Clutter.KEY_Return);
+            await this._wait(AFTER_ENTER_MS);
+            this._appText.refresh();
+        }
+    }
+
+    /**
      * @param {string} text - what to paste
      * @param {boolean} pressEnter - whether to press Enter afterwards
      */
@@ -62,7 +89,7 @@ export class Typist {
         const restore = await this._remember();
         this._clipboard.set_text(CLIPBOARD, text);
         await this._wait(BEFORE_PASTE_MS);
-        if (this._inTerminal())
+        if (isTerminal())
             this._keyboard.press(Clutter.KEY_Control_L, Clutter.KEY_Shift_L, Clutter.KEY_v);
         else
             this._keyboard.press(Clutter.KEY_Control_L, Clutter.KEY_v);
@@ -90,15 +117,6 @@ export class Typist {
                     resolve(() => old && this._clipboard.set_content(CLIPBOARD, types[0], old)));
             }
         });
-    }
-
-    /**
-     * @returns {boolean} whether the focused app is a terminal, where Ctrl+V means something else
-     */
-    _inTerminal() {
-        const app = Shell.WindowTracker.get_default().focus_app;
-        const categories = app?.get_app_info()?.get_categories() ?? '';
-        return categories.split(';').includes('TerminalEmulator');
     }
 
     /**

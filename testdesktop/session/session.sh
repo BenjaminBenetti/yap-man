@@ -8,6 +8,8 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Before the message bus starts, because the bus starts the apps.
+export PATH="$HERE/bin:$PATH"
 
 case "${1:-}" in
   "")
@@ -60,7 +62,7 @@ configure() {
   gsettings set org.gnome.TextEditor restore-session false
   local extensions="$HOME/.local/share/gnome-shell/extensions"
   mkdir -p "$extensions"
-  cp -rT "$HERE/shell-extension" "$extensions/test-desktop@yap-man"
+  cp -RT "$HERE/shell-extension" "$extensions/test-desktop@yap-man"
   gsettings set org.gnome.shell enabled-extensions "['test-desktop@yap-man']"
   "$YAP_MAN" install
 }

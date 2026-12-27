@@ -50,3 +50,32 @@ func TestEnding(t *testing.T) {
 		})
 	}
 }
+
+func TestHeardVoice(t *testing.T) {
+	const ms = time.Millisecond
+	tests := []struct {
+		name  string
+		level float64
+		loud  time.Duration
+		want  bool
+	}{
+		{"a short word", 0.05, 160 * ms, true},
+		{"a soft word", 0.01, 160 * ms, true},
+		{"the click of the key", 0.3, 40 * ms, false},
+		{"a quiet room", 0.003, 2 * time.Second, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var ending Ending
+			step := audio.Bytes(20 * ms)
+			for _, part := range [][]byte{sound(0.001, 300*ms), sound(tt.level, tt.loud), sound(0.001, 300*ms)} {
+				for at := 0; at < len(part); at += step {
+					ending.Feed(part[at : at+step])
+				}
+			}
+			if got := ending.HeardVoice(); got != tt.want {
+				t.Errorf("HeardVoice() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

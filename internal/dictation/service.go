@@ -40,6 +40,12 @@ func NewService(transcriber Transcriber, cleaner Cleaner, log *slog.Logger) *Ser
 	return &Service{transcriber: transcriber, cleaner: cleaner, log: log}
 }
 
+// Draft returns the text of a recording that may still be going on. There are
+// several a second, so they are neither tidied nor logged.
+func (s *Service) Draft(ctx context.Context, wav []byte) (string, error) {
+	return s.transcriber.Transcribe(ctx, wav)
+}
+
 // Dictate transcribes a WAV recording and, if clean is set, tidies the text. If
 // tidying fails the text is returned as it was recognized: the words matter more.
 func (s *Service) Dictate(ctx context.Context, wav []byte, clean bool) (Result, error) {

@@ -35,6 +35,8 @@ type Recorder interface {
 type Server interface {
 	Dictate(ctx context.Context, pcm []byte, clean bool) (string, error)
 	TurnEnded(ctx context.Context, pcm []byte) (bool, error)
+	// Draft quickly returns the text in pcm as recognized.
+	Draft(ctx context.Context, pcm []byte) (string, error)
 }
 
 // Engine runs one recording at a time. All its state belongs to the goroutine
@@ -49,6 +51,7 @@ type Engine struct {
 	session *session
 	pending int
 	state   State
+	lastID  int
 	// cancelJobs drops the dictations that are being worked on.
 	cancelJobs context.CancelFunc
 	jobsCtx    context.Context
@@ -67,6 +70,8 @@ type session struct {
 	pieces   int
 	// turnID tells a late judgement about an earlier pause from a current one.
 	turnID int
+	// said is what is being said right now; nil while nobody talks.
+	said *utterance
 	// sent is the last turn while its text has not arrived.
 	sent *job
 }
@@ -78,6 +83,7 @@ type job struct {
 	pcm    []byte
 	raw    bool
 	submit bool
+	said   *utterance
 }
 
 // New returns an Engine.
@@ -129,7 +135,16 @@ func (e *Engine) carryOut(ctx context.Context, command Command) {
 		if e.session != nil {
 			e.stopSoon(ctx, e.session)
 		}
+	case "discard":
+		if e.session != nil {
+			said := e.session.said
+			e.end()
+			e.drop(said)
+		}
 	case "cancel":
+		if e.session != nil {
+			e.drop(e.session.said)
+		}
 		e.end()
 		e.cancelJobs()
 		e.jobsCtx, e.cancelJobs = context.WithCancel(ctx)
@@ -142,6 +157,8 @@ func (e *Engine) start(ctx context.Context, command Command) {
 	current := &session{mode: command.Mode, raw: command.Raw, stop: stop}
 	if command.Mode == HandsFree {
 		current.turns = turn.NewSegmenter(turn.DefaultTiming)
+	} else {
+		current.said = e.open()
 	}
 	e.session = current
 	go func() {
@@ -178,6 +195,7 @@ func (e *Engine) hear(ctx context.Context, from *session, pcm []byte) {
 			return
 		}
 	}
+	e.updateDraft(ctx, from)
 	from.pieces++
 	if from.pieces%levelEvery == 0 {
 		e.emitter.Emit(Event{Event: "level", Level: audio.Loudness(pcm), Talking: from.talking})
@@ -188,7 +206,9 @@ func (e *Engine) hear(ctx context.Context, from *session, pcm []byte) {
 func (e *Engine) hearTurn(ctx context.Context, from *session, pcm []byte) {
 	switch from.turns.Feed(pcm) {
 	case turn.Started:
-		e.takeBack(from)
+		if !e.takeBack(from) {
+			from.said = e.open()
+		}
 		from.talking = true
 		from.turnID++
 	case turn.Paused:
@@ -200,18 +220,23 @@ func (e *Engine) hearTurn(ctx context.Context, from *session, pcm []byte) {
 }
 
 // takeBack makes the last turn part of the one that just began, if its text has
-// not arrived yet: they only paused, and went on with what they were saying.
+// not arrived yet: they only paused, and went on with what they were saying. It
+// reports whether it did.
 //
 //	"with the flooring" ─ pause ─► sent ─┐ dropped
 //	                    "and maybe the roof" ─► both, as one text
-func (e *Engine) takeBack(from *session) {
+func (e *Engine) takeBack(from *session) bool {
 	sent := from.sent
 	from.sent = nil
 	if sent == nil || sent.ctx.Err() != nil || audio.Duration(sent.pcm) > joinable {
-		return
+		return false
 	}
 	sent.drop()
 	from.turns.Continue(sent.pcm)
+	from.said, sent.said = sent.said, nil
+	from.said.final = false
+	e.showDraft(from.said)
+	return true
 }
 
 // judge asks the server whether the pause is the end of the turn. If the server
@@ -243,7 +268,8 @@ func (e *Engine) judge(ctx context.Context, from *session) {
 // finishTurn sends what was said in a turn, and listens for the next one.
 func (e *Engine) finishTurn(from *session) {
 	from.talking = false
-	sent := &job{pcm: from.turns.Finish(), raw: from.raw, submit: true}
+	sent := &job{pcm: from.turns.Finish(), raw: from.raw, submit: true, said: from.said}
+	from.said = nil
 	if e.submit(sent) {
 		from.sent = sent
 	}
@@ -263,6 +289,8 @@ func (e *Engine) stopSoon(ctx context.Context, from *session) {
 	}
 	from.stopping = true
 	from.ending.KeyUp()
+	from.said.final = true
+	e.showDraft(from.said)
 	// For when the microphone stops sending.
 	time.AfterFunc(turn.LongestEnding, func() {
 		e.send(ctx, func() {
@@ -273,10 +301,14 @@ func (e *Engine) stopSoon(ctx context.Context, from *session) {
 	})
 }
 
-// finishHold sends what was said while the key was held.
+// finishHold sends what was said while the key was held, if anything was.
 func (e *Engine) finishHold(from *session) {
 	e.end()
-	e.submit(&job{pcm: from.pcm, raw: from.raw})
+	if !from.ending.HeardVoice() {
+		e.drop(from.said)
+		return
+	}
+	e.submit(&job{pcm: from.pcm, raw: from.raw, said: from.said})
 }
 
 // end closes the microphone and drops the recording.
@@ -306,15 +338,23 @@ func (e *Engine) microphoneFailed(from *session, err error) {
 // submit queues a recording for the server, and reports whether it did.
 func (e *Engine) submit(next *job) bool {
 	if audio.Duration(next.pcm) < shortest {
+		e.drop(next.said)
 		return false
 	}
 	next.ctx, next.drop = context.WithCancel(e.jobsCtx)
 	select {
 	case e.jobs <- next:
 		e.pending++
+		next.said.final = true
+		e.showDraft(next.said)
+		if !next.raw {
+			// Tidying takes a while: show all of the words meanwhile.
+			e.ask(next.ctx, next.said, next.said.draft.Last(next.pcm))
+		}
 		return true
 	default:
 		next.drop()
+		e.drop(next.said)
 		e.emitter.Emit(Event{Event: "error", Message: "the server cannot keep up, so the last thing you said was dropped"})
 		return false
 	}
@@ -349,8 +389,10 @@ func (e *Engine) finished(done *job, text string, err error) {
 	case err != nil:
 		e.emitter.Emit(Event{Event: "error", Message: err.Error()})
 	case text != "":
-		e.emitter.Emit(Event{Event: "text", Text: text, Submit: done.submit})
+		done.said.gone = true
+		e.emitter.Emit(Event{Event: "text", ID: done.said.id, Text: text, Submit: done.submit})
 	}
+	e.drop(done.said)
 }
 
 // show reports the state if it changed.

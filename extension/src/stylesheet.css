@@ -1,2 +1,10 @@
 .yap-man-listening { color: #ff6b6b; }
 .yap-man-working { color: #f6c945; }
+.yap-man-bubble {
+    max-width: 640px;
+    padding: 8px 14px;
+    border-radius: 14px;
+    background-color: rgba(30, 30, 34, 0.92);
+    color: #ffffff;
+}
+.yap-man-at-cursor { color: #ff6b6b; font-family: monospace; }

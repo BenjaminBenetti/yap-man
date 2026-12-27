@@ -19,6 +19,7 @@ import (
 // Dictator turns a WAV recording into text.
 type Dictator interface {
 	Dictate(ctx context.Context, wav []byte, clean bool) (dictation.Result, error)
+	Draft(ctx context.Context, wav []byte) (string, error)
 }
 
 // TurnJudge tells whether the speaker in a WAV recording is done talking. It
@@ -38,6 +39,8 @@ type Options struct {
 //	GET  /health         200 while the server runs; needs no key
 //	POST /v1/dictations  a WAV file in, a dictation.Result out;
 //	                     ?clean=false returns the text as recognized
+//	POST /v1/drafts      a WAV file in, {"text": string} out: the words so far
+//	                     of someone who is still talking
 //	POST /v1/turns       a WAV file in, {"ended": bool} out: whether the
 //	                     speaker is done; 501 if there is no model for it
 func NewHandler(dictator Dictator, judge TurnJudge, options Options, log *slog.Logger) http.Handler {
@@ -46,6 +49,7 @@ func NewHandler(dictator Dictator, judge TurnJudge, options Options, log *slog.L
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	mux.Handle("POST /v1/dictations", requireKey(options.Key, dictate(dictator, options.MaxAudioBytes, log)))
+	mux.Handle("POST /v1/drafts", requireKey(options.Key, draft(dictator, options.MaxAudioBytes, log)))
 	mux.Handle("POST /v1/turns", requireKey(options.Key, judgeTurn(judge, options.MaxAudioBytes, log)))
 	return mux
 }
@@ -78,6 +82,25 @@ func dictate(dictator Dictator, maxBytes int64, log *slog.Logger) http.Handler {
 			return
 		}
 		writeJSON(w, http.StatusOK, result)
+	})
+}
+
+// draft answers with the words in a recording that is still going on.
+func draft(dictator Dictator, maxBytes int64, log *slog.Logger) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		wav, ok := readWAV(w, r, maxBytes)
+		if !ok {
+			return
+		}
+		text, err := dictator.Draft(r.Context(), wav)
+		switch {
+		case r.Context().Err() != nil: // out of date by now
+		case err != nil:
+			log.Error("draft failed", "error", err)
+			writeError(w, http.StatusBadGateway, "speech to text is not working right now")
+		default:
+			writeJSON(w, http.StatusOK, map[string]string{"text": text})
+		}
 	})
 }
 

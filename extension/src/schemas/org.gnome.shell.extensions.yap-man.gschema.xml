@@ -5,10 +5,10 @@
       <default>true</default>
       <summary>Dictate while the space bar is held</summary>
     </key>
-    <key name="hold-delay" type="u">
-      <range min="150" max="2000"/>
-      <default>350</default>
-      <summary>How long the space bar has to be held before dictation starts, in ms</summary>
+    <key name="hold-spaces" type="u">
+      <range min="1" max="20"/>
+      <default>4</default>
+      <summary>How many spaces holding the space bar types before dictation starts</summary>
     </key>
     <key name="hands-free-shortcut" type="as">
       <default>['&lt;Super&gt;space']</default>

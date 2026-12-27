@@ -29,6 +29,34 @@ func (f *fakeDictator) Dictate(_ context.Context, _ []byte, clean bool) (dictati
 	return dictation.Result{Text: "Hi.", Raw: "um hi", Cleaned: clean}, f.err
 }
 
+// Draft returns fixed words, or the error that was set.
+func (f *fakeDictator) Draft(context.Context, []byte) (string, error) {
+	return "um hi", f.err
+}
+
+// TestDrafts checks the replies about a recording that is still going on.
+func TestDrafts(t *testing.T) {
+	for _, tt := range []struct {
+		key        string
+		err        error
+		wantStatus int
+		wantBody   string
+	}{
+		{key: "k", wantStatus: 200, wantBody: `{"text":"um hi"}`},
+		{key: "x", wantStatus: 401, wantBody: "key"},
+		{key: "k", err: errors.New("dial 10.1.2.3"), wantStatus: 502, wantBody: "not working"},
+	} {
+		handler := NewHandler(&fakeDictator{err: tt.err}, fakeJudge{}, Options{Key: "k", MaxAudioBytes: 64}, slog.New(slog.DiscardHandler))
+		req := httptest.NewRequest(http.MethodPost, "/v1/drafts", strings.NewReader(wav))
+		req.Header.Set("Authorization", "Bearer "+tt.key)
+		reply := httptest.NewRecorder()
+		handler.ServeHTTP(reply, req)
+		if reply.Code != tt.wantStatus || !strings.Contains(reply.Body.String(), tt.wantBody) {
+			t.Errorf("got %d %s; want %d with %s", reply.Code, reply.Body, tt.wantStatus, tt.wantBody)
+		}
+	}
+}
+
 // TestDictations checks the reply to good, bad and unauthorized requests.
 func TestDictations(t *testing.T) {
 	tests := []struct {

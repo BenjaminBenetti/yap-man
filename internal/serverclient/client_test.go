@@ -20,6 +20,8 @@ func TestClient(t *testing.T) {
 			_, _ = io.WriteString(w, `{"text":"Hi.","raw":"um hi","cleaned":true}`)
 		case "/v1/dictations?clean=false":
 			_, _ = io.WriteString(w, `{"text":"um hi","raw":"um hi"}`)
+		case "/v1/drafts":
+			_, _ = io.WriteString(w, `{"text":"um h"}`)
 		case "/v1/turns":
 			_, _ = io.WriteString(w, `{"ended":true}`)
 		}
@@ -30,6 +32,9 @@ func TestClient(t *testing.T) {
 		if got, err := client.Dictate(t.Context(), nil, clean); got != want || err != nil {
 			t.Errorf("clean %v: %q, %v", clean, got, err)
 		}
+	}
+	if got, err := client.Draft(t.Context(), nil); got != "um h" || err != nil {
+		t.Errorf("draft: %q, %v", got, err)
 	}
 	if ended, err := client.TurnEnded(t.Context(), nil); !ended || err != nil {
 		t.Errorf("turn: %v, %v", ended, err)

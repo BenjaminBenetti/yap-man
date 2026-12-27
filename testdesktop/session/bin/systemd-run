@@ -1,0 +1,9 @@
+#!/bin/bash
+# Stands in for systemd-run, which the terminal starts its shell with: there is
+# no systemd in a container. It leaves the options out and runs the command.
+while [[ "${1:-}" == -* ]]; do
+  option="$1"
+  shift
+  [ "$option" != -- ] || break
+done
+exec "$@"

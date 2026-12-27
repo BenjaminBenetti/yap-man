@@ -8,8 +8,14 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 const Phase = Object.freeze({IDLE: 0, PRESSED: 1, HOLDING: 2});
 
-// The hold has to be noticed before apps start repeating the key by themselves.
-const REPEAT_MARGIN_MS = 60;
+// When a hold starts if the keyboard does not repeat keys.
+const WITHOUT_REPEAT_MS = 600;
+
+// When to get ready for a hold. Taps are shorter than this.
+const PREPARE_MS = 250;
+
+// How far apart two sources can put the time of the same key, in ms.
+const TOLERANCE_MS = 30;
 
 // GNOME matches a key together with its modifiers. These are watched during a
 // hold, so that letting go is noticed with a modifier down as well.
@@ -22,25 +28,35 @@ const MODIFIED = ['<Shift>space', '<Control>space', '<Control><Shift>space'];
  * GNOME asks a filter about every press of a grabbed key before acting on it,
  * and a press the filter turns down goes to the app as if there were no grab.
  * So every space reaches the app at once and in order, and is seen here too.
- * When the key turns out to be held, the one space that was typed is erased.
+ * Holding the key types a few spaces, as always. When there are enough of them
+ * they are erased, and the hold starts.
  *
- *   tap:   press ─► app        release ─► app
- *   hold:  press ─► app  ...delay... erase it, onHold  release ─► app, onRelease
+ *   tap:   press ─► app   release ─► app
+ *   hold:  press ─► app   onPrepare   repeats ─► app   erase, onHold   release: onRelease
+ *   short: press ─► app   onPrepare   release ─► app, onGiveUp
  */
 export class HoldKey {
     /**
      * @param {object} options - what to do, and when
-     * @param {number} options.delayMs - how long the key has to be held
-     * @param {VirtualKeyboard} options.keyboard - used to erase the typed space
+     * @param {number} options.spaces - how many spaces a hold types before it starts
+     * @param {SpaceEraser} options.eraser - erases them
+     * @param {Function} options.onPrepare - called when this may become a hold
+     * @param {Function} options.onGiveUp - called when it did not
      * @param {Function} options.onHold - called when a hold starts
      * @param {Function} options.onRelease - called when a hold ends
      */
-    constructor({delayMs, keyboard, onHold, onRelease}) {
-        this._delayMs = delayMs;
-        this._keyboard = keyboard;
+    constructor({spaces, eraser, onPrepare, onGiveUp, onHold, onRelease}) {
+        this._spaces = spaces;
+        this._eraser = eraser;
+        this._onPrepare = onPrepare;
+        this._onGiveUp = onGiveUp;
         this._onHold = onHold;
         this._onRelease = onRelease;
         this._phase = Phase.IDLE;
+        this._typed = 0;
+        this._isPrepared = false;
+        this._prepareTimer = 0;
+        this._holdTimer = 0;
         this._grabs = new Map();
         this._keyboardSettings = new Gio.Settings({
             schema_id: 'org.gnome.desktop.peripherals.keyboard',
@@ -59,10 +75,11 @@ export class HoldKey {
         if (this._filterId)
             global.window_manager.disconnect(this._filterId);
         this._filterId = 0;
-        this._clearTimer();
+        this._giveUp();
         if (this._phase === Phase.HOLDING)
             this._endHold();
         this._phase = Phase.IDLE;
+        this._eraser.stop();
         [...this._grabs.keys()].forEach(name => this._ungrab(name));
     }
 
@@ -106,7 +123,7 @@ export class HoldKey {
         if (event.type() === Clutter.EventType.KEY_RELEASE)
             return this._released();
         if (event.get_flags() & Clutter.EventFlags.FLAG_REPEATED)
-            return this._phase !== Phase.HOLDING;
+            return this._repeated();
         return this._pressed();
     }
 
@@ -119,15 +136,36 @@ export class HoldKey {
             this._endHold();
             return false;
         }
+        this._giveUp();
         this._phase = Phase.PRESSED;
-        this._pressedAt = GLib.get_monotonic_time();
+        this._typed = 1;
+        this._spaceAt = GLib.get_monotonic_time();
         this._pointer = global.get_pointer().slice(0, 2).join();
-        this._clearTimer();
-        this._timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, this._effectiveDelay(), () => {
-            this._timer = 0;
-            this._heldLongEnough();
-            return GLib.SOURCE_REMOVE;
+        this._eraser.remember();
+        this._prepareTimer = this._after(PREPARE_MS, () => {
+            this._prepareTimer = 0;
+            this._isPrepared = true;
+            this._onPrepare();
         });
+        if (!this._keyboardSettings.get_boolean('repeat'))
+            this._holdAfter(WITHOUT_REPEAT_MS);
+        return true;
+    }
+
+    /**
+     * @returns {boolean} true to send the key on to the app
+     */
+    _repeated() {
+        if (this._phase === Phase.HOLDING)
+            return false;
+        if (this._phase !== Phase.PRESSED || this._holdTimer)
+            return true;
+        // Only the last key that was pressed repeats, so nothing else was typed.
+        this._typed++;
+        this._spaceAt = GLib.get_monotonic_time();
+        // Halfway to the next one, so that the app has typed as many as counted here.
+        if (this._typed >= this._spaces)
+            this._holdAfter(this._keyboardSettings.get_uint('repeat-interval') / 2);
         return true;
     }
 
@@ -135,25 +173,32 @@ export class HoldKey {
      * @returns {boolean} true: the app saw the press, so it has to see the release
      */
     _released() {
-        this._clearTimer();
+        this._giveUp();
         if (this._phase === Phase.HOLDING)
             this._endHold();
         this._phase = Phase.IDLE;
         return true;
     }
 
-    /** Turns a long press into a hold, unless something else was typed meanwhile. */
-    _heldLongEnough() {
-        if (this._otherKeyPressed()) {
-            this._phase = Phase.IDLE;
-            return;
-        }
-        this._phase = Phase.HOLDING;
-        this._holdGrabs = MODIFIED.map(accelerator => this._grab(accelerator));
-        // This also stops the app from repeating the space: it repeats the last
-        // key that was pressed.
-        this._keyboard.press(Clutter.KEY_BackSpace);
-        this._onHold();
+    /**
+     * Turns the press into a hold, unless something else is typed meanwhile.
+     *
+     * @param {number} ms - how long from now
+     */
+    _holdAfter(ms) {
+        this._holdTimer = this._after(ms, () => {
+            this._holdTimer = 0;
+            if (this._otherKeyPressed()) {
+                this._giveUp();
+                this._phase = Phase.IDLE;
+                return;
+            }
+            this._phase = Phase.HOLDING;
+            this._isPrepared = false;
+            this._holdGrabs = MODIFIED.map(accelerator => this._grab(accelerator));
+            this._eraser.erase(this._typed);
+            this._onHold();
+        });
     }
 
     /** Ends the hold in progress. */
@@ -172,29 +217,38 @@ export class HoldKey {
      * Fast typists press the next key before letting go of the space bar. Those
      * keys are not seen here, but they do reset GNOME's idle time.
      *
-     * @returns {boolean} whether there was input since the press, other than the mouse
+     * @returns {boolean} whether there was input since the last space, other than the mouse
      */
     _otherKeyPressed() {
-        const heldMs = (GLib.get_monotonic_time() - this._pressedAt) / 1000;
+        const sinceSpaceMs = (GLib.get_monotonic_time() - this._spaceAt) / 1000;
         const idleMs = global.backend.get_core_idle_monitor().get_idletime();
         const mouseMoved = global.get_pointer().slice(0, 2).join() !== this._pointer;
-        return !mouseMoved && idleMs < heldMs - 30;
+        return !mouseMoved && idleMs < sinceSpaceMs - TOLERANCE_MS;
+    }
+
+    /** Forgets a hold that has not started. */
+    _giveUp() {
+        for (const timer of [this._prepareTimer, this._holdTimer]) {
+            if (timer)
+                GLib.source_remove(timer);
+        }
+        this._prepareTimer = 0;
+        this._holdTimer = 0;
+        if (this._isPrepared) {
+            this._isPrepared = false;
+            this._onGiveUp();
+        }
     }
 
     /**
-     * @returns {number} the delay in ms, short enough to beat the key's own repeat
+     * @param {number} ms - how long to wait
+     * @param {Function} act - what to do then
+     * @returns {number} the timer
      */
-    _effectiveDelay() {
-        const repeats = this._keyboardSettings.get_boolean('repeat');
-        const repeatDelay = this._keyboardSettings.get_uint('delay');
-        const latest = repeats ? Math.max(repeatDelay - REPEAT_MARGIN_MS, 100) : Infinity;
-        return Math.min(this._delayMs, latest);
-    }
-
-    /** Forgets the pending hold. */
-    _clearTimer() {
-        if (this._timer)
-            GLib.source_remove(this._timer);
-        this._timer = 0;
+    _after(ms, act) {
+        return GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+            act();
+            return GLib.SOURCE_REMOVE;
+        });
     }
 }

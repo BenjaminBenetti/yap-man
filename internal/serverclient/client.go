@@ -42,6 +42,15 @@ func (c *Client) Dictate(ctx context.Context, pcm []byte, clean bool) (string, e
 	return reply.Text, err
 }
 
+// Draft quickly returns the text spoken in pcm as recognized.
+func (c *Client) Draft(ctx context.Context, pcm []byte) (string, error) {
+	var reply struct {
+		Text string `json:"text"`
+	}
+	err := c.post(ctx, "/v1/drafts", pcm, &reply)
+	return reply.Text, err
+}
+
 // TurnEnded reports whether the speaker in pcm is done talking.
 func (c *Client) TurnEnded(ctx context.Context, pcm []byte) (bool, error) {
 	var reply struct {

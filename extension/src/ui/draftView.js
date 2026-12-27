@@ -1,0 +1,178 @@
+import GLib from 'gi://GLib';
+
+import {Bubble} from './bubble.js';
+import {Meter} from './meter.js';
+
+const SPIN_MS = 90;
+
+// A terminal shows a draft on one line, so only its end fits.
+const LONGEST_IN_TERMINAL = 60;
+
+/**
+ * Shows what is being said while it is said: the words so far, and behind them a
+ * block that moves with the voice, or a spinner once the text is being finished.
+ *
+ *   listening:  so I think we should▅
+ *   finishing:  so I think we should do that ⠹
+ *
+ * The app itself shows it at the text cursor. For apps that cannot, there is a
+ * bubble at the bottom of the window.
+ */
+export class DraftView {
+    /**
+     * @param {AppText} appText - the focused app
+     * @param {Function} isTerminal - tells whether the focused app is a terminal
+     */
+    constructor(appText, isTerminal) {
+        this._appText = appText;
+        this._isTerminal = isTerminal;
+        this._meter = new Meter();
+        this._bubble = new Bubble();
+        this._drafts = new Map();
+        this._waiting = false;
+        this._spinId = 0;
+        this._pauseId = 0;
+    }
+
+    // ===========================================
+    // What there is to show
+    // ===========================================
+
+    /**
+     * @param {number} id - which thing that is said
+     * @param {string} text - the words so far
+     * @param {boolean} isFinal - whether nothing more will be said
+     */
+    setDraft(id, text, isFinal) {
+        this._drafts.set(id, {text, isFinal});
+        this._render();
+    }
+
+    /**
+     * @param {number} id - the thing whose draft is no longer needed
+     */
+    removeDraft(id) {
+        if (this._drafts.delete(id))
+            this._render();
+    }
+
+    /**
+     * @param {boolean} waiting - whether hands-free mode is waiting for someone to talk
+     */
+    setWaiting(waiting) {
+        this._waiting = waiting;
+        this._render();
+    }
+
+    /**
+     * @param {number} level - how loud it is, from 0 to 1
+     */
+    hear(level) {
+        const before = this._meter.block;
+        this._meter.hear(level);
+        // At the text cursor it has to follow the cursor too.
+        if (this._meter.block !== before || this._drafts.size === 0)
+            this._render();
+    }
+
+    /** Shows nothing any more. */
+    clear() {
+        this._drafts.clear();
+        this._waiting = false;
+        this._render();
+    }
+
+    /**
+     * Shows nothing for a while, because keys are being pressed.
+     *
+     * @param {number} ms - how long
+     */
+    pause(ms) {
+        this._stopPause();
+        this._pauseId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+            this._pauseId = 0;
+            this._render();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    /** Removes it from the screen. */
+    destroy() {
+        this.clear();
+        this._stopPause();
+        this._spin(false);
+        this._bubble.destroy();
+    }
+
+    // ===========================================
+    // Showing it
+    // ===========================================
+
+    /** Shows everything as it is now. */
+    _render() {
+        if (this._pauseId)
+            return;
+        const drafts = [...this._drafts.values()];
+        const isWorking = drafts.length > 0 && drafts.every(draft => draft.isFinal);
+        this._spin(isWorking);
+        if (drafts.length === 0) {
+            this._appText.showDraft('');
+            this._renderWaiting();
+            return;
+        }
+        const text = drafts.map(draft => draft.text).filter(Boolean).join(' ');
+        const sign = isWorking ? this._meter.spinner : this._meter.block;
+        if (this._appText.isAvailable) {
+            this._bubble.hide();
+            this._appText.showDraft(`${this._fit(text)}${text ? ' ' : ''}${sign}`);
+        } else {
+            this._bubble.showDraft(text, sign, isWorking ? 'working' : 'listening');
+        }
+    }
+
+    /** Shows the block alone, or nothing. */
+    _renderWaiting() {
+        if (!this._waiting)
+            this._bubble.hide();
+        else if (this._appText.cursor)
+            this._bubble.showAt(this._appText.cursor, this._meter.block);
+        else
+            this._bubble.showDraft('', this._meter.block, 'listening');
+    }
+
+    /**
+     * @param {string} text - a draft
+     * @returns {string} as much of its end as the focused app can show
+     */
+    _fit(text) {
+        const letters = [...text];
+        if (letters.length <= LONGEST_IN_TERMINAL || !this._isTerminal())
+            return text;
+        return `…${letters.slice(-LONGEST_IN_TERMINAL).join('')}`;
+    }
+
+    /**
+     * @param {boolean} on - whether the spinner turns
+     */
+    _spin(on) {
+        if (on === (this._spinId !== 0))
+            return;
+        if (!on) {
+            GLib.source_remove(this._spinId);
+            this._spinId = 0;
+            return;
+        }
+        this._spinId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SPIN_MS, () => {
+            this._meter.spin();
+            this._render();
+            return this._spinId ? GLib.SOURCE_CONTINUE : GLib.SOURCE_REMOVE;
+        });
+    }
+
+    /** Ends a pause. */
+    _stopPause() {
+        if (this._pauseId)
+            GLib.source_remove(this._pauseId);
+        this._pauseId = 0;
+    }
+}

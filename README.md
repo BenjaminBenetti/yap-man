@@ -4,11 +4,16 @@
 
 Yap Manager: self-hosted voice dictation for Linux. You ramble, it types.
 
-- **Hold the space bar and talk.** Let go, and the text goes into whatever has
-  keyboard focus. A tap is still a space.
+- **Hold the space bar and talk.** It types about four spaces first, takes them
+  back and starts listening. Let go, and the text goes into whatever has keyboard
+  focus. Tapping it, or holding it for less, still types spaces.
 - **Super+Space** turns hands-free mode on and off: talk, and when you are done
   the text is typed and Enter is pressed. If you go on before the text is there,
   it all becomes one text.
+- **The words show up as you say them**, at the text cursor, with a small block
+  that moves with your voice. Once you are done it becomes a spinner, until the
+  tidied text takes their place. Apps that cannot show this get a bubble at the
+  bottom of their window.
 - The YM icon in the top bar has switches for both. It turns red while it
   listens, and yellow while it works out the text.
 
@@ -30,11 +35,19 @@ desktop (yap-man) ──audio──► server: speech to text → cleanup
                   ◄──text───
 ```
 
+To change how many spaces it takes until it listens, from 1 to 20:
+
+```
+gsettings --schemadir ~/.local/share/gnome-shell/extensions/yap-man@benjaminbenetti.github.com/schemas \
+  set org.gnome.shell.extensions.yap-man hold-spaces 6
+```
+
 ## Parts
 
 - `cmd/yap-man`: the desktop app. `yap-man engine` records and talks to the
   server, and `yap-man install` installs the extension that runs it.
-- `extension/`: the GNOME Shell extension: keys, pasting and the top bar.
+- `extension/`: the GNOME Shell extension: keys, typing,
+  what shows at the text cursor, and the top bar.
 - `cmd/yap-server`: receives recordings and returns text. Runs in a container
   and needs two addresses: a transcription API and a chat API, both
   OpenAI-compatible. Copy `server.env.example` to `server.env`, fill it in and
