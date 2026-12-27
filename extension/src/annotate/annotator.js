@@ -95,7 +95,7 @@ export class Annotator {
         const note = {id, target, area, place: {x: area.x, y: area.y}, pointer: null, window: windowAt(target)};
         this._notes.set(id, note);
         note.size = await this._panels.show(id, {
-            html, isNote: true, width: WIDEST, maxHeight: Math.round(area.height * HIGHEST),
+            page: {html}, isNote: true, room: {width: WIDEST, maxHeight: Math.round(area.height * HIGHEST)},
         }, {
             getPlace: () => note.place,
             onClick: () => this._remove(id),

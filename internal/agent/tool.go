@@ -93,8 +93,8 @@ func describe(name string, args json.RawMessage) (Tool, string) {
 		return Web, label("Searching the web:", given.Query)
 	case "present":
 		return Present, "Preparing a page"
-	case "close_presentation":
-		return Present, "Closing the page"
+	case "close_panels":
+		return Present, "Closing panels"
 	case "annotate":
 		if len(given.Notes) == 0 {
 			return Notes, "Removing the notes"

@@ -35,18 +35,45 @@ export class Panels {
      * Loads a page. It stays hidden until appear is called.
      *
      * @param {string} id - what to call it; a page with the same one is replaced
-     * @param {object} page - the page: html, isNote, and the most room there is: width and maxHeight
+     * @param {object} what - what to show, see viewer.js: page, room and isNote
      * @param {object} options - what to do with it
-     * @param {Function} options.getPlace - returns where to put it, {x, y}, for a {width, height}
+     * @param {Function} options.getPlace - returns where to put it, see Panel
+     * @param {Function} [options.onResize] - called with its width and height when they change
+     * @param {boolean} [options.isLasting] - whether it is still there after a click on a link in it
      * @param {Function} [options.onClick] - called for a click on nothing in particular
      * @param {Function} options.onClose - called when it is gone and hide was not called
      * @returns {Promise<{width: number, height: number, isCut: boolean}>} how large it is
      */
-    show(id, page, options) {
-        const before = this._entries.get(id);
-        before?.settle(new Error('Something else was shown instead.'));
+    show(id, what, options) {
+        const entry = {...options, panel: this._entries.get(id)?.panel ?? null};
+        this._entries.get(id)?.settle(new Error('Something else was shown instead.'));
+        this._entries.set(id, entry);
+        return this._ask(entry, {command: 'show', id, ...what});
+    }
+
+    /**
+     * Gives a page that is there another size.
+     *
+     * @param {string} id - which one
+     * @param {object} room - how large it may be, see viewer.js
+     * @returns {Promise<{width: number, height: number, isCut: boolean}>} how large it is
+     */
+    fit(id, room) {
+        const entry = this._entries.get(id);
+        entry.settle(new Error('It got another size meanwhile.'));
+        return this._ask(entry, {command: 'fit', id, room});
+    }
+
+    /**
+     * Has the viewer do something with a page, and waits until that is to be seen.
+     *
+     * @param {object} entry - the page
+     * @param {object} command - what to do
+     * @returns {Promise<{width: number, height: number, isCut: boolean}>} how large it is then
+     */
+    _ask(entry, command) {
         return new Promise((resolve, reject) => {
-            const entry = {...options, panel: before?.panel ?? null, size: null};
+            entry.size = null;
             const timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, TIMEOUT_MS, () => {
                 entry.settle(new Error('The page did not show in time.'));
                 return GLib.SOURCE_REMOVE;
@@ -59,8 +86,7 @@ export class Panels {
                 else
                     resolve(entry.size);
             };
-            this._entries.set(id, entry);
-            this._process.send({command: 'show', id, ...page});
+            this._process.send(command);
         });
     }
 
@@ -149,7 +175,10 @@ export class Panels {
             return;
         window.disconnectObject(this);
         entry.panel?.destroy();
-        entry.panel = new Panel(window, this._look, size => this._entries.get(id)?.getPlace(size) ?? {x: 0, y: 0});
+        entry.panel = new Panel(window, this._look, {
+            getPlace: () => this._entries.get(id)?.getPlace() ?? {x: 0, y: 0},
+            onResize: size => this._entries.get(id)?.onResize?.(size),
+        });
         window.connectObject('unmanaging', () => {
             if (this.get(id)?.isOf(window))
                 this._lose(id);
@@ -160,7 +189,7 @@ export class Panels {
     /**
      * @param {object} event - an event from the viewer
      */
-    _handle({event, id, uri, ...size}) {
+    _handle({event, id, uri, message, ...size}) {
         const entry = this._entries.get(id);
         switch (event) {
         case 'shown':
@@ -169,8 +198,14 @@ export class Panels {
                 this._check(entry);
             }
             break;
+        case 'failed':
+            entry?.settle(new Error(message));
+            break;
         case 'click':
             entry?.onClick?.();
+            break;
+        case 'close':
+            this._lose(id);
             break;
         case 'link':
             this._follow(id, uri);
@@ -199,11 +234,12 @@ export class Panels {
     _lose(id) {
         const entry = this._entries.get(id);
         this.hide(id);
-        entry?.onClose();
+        entry?.onClose?.();
     }
 
     /**
-     * Opens a link in the browser, which would be behind the page otherwise.
+     * Opens a link in the browser. That would be behind the page, unless it is one that lasts:
+     * that one is out of the way already.
      *
      * @param {string} id - the page
      * @param {string} uri - where to
@@ -211,7 +247,8 @@ export class Panels {
     _follow(id, uri) {
         if (!LINKS.test(uri))
             return;
-        this._lose(id);
+        if (!this._entries.get(id)?.isLasting)
+            this._lose(id);
         Gio.AppInfo.launch_default_for_uri(uri, global.create_app_launch_context(0, -1));
     }
 }

@@ -157,7 +157,10 @@ export default class YapManExtension extends Extension {
             onPress: place => this._ripple.show(place),
         });
         const viewer = `${this.path}/present/viewer.js`;
-        this._presenter = new Presenter(viewer, event => this._computer.isMine(event));
+        this._presenter = new Presenter(viewer, {
+            isAgent: event => this._computer.isMine(event),
+            mayRun: () => this._settings.get_boolean('agent-shell'),
+        });
         this._annotator = new Annotator(viewer, (thing, monitor) => screen.toArea(thing, monitor));
         this._control = new RemoteControl({
             settings: this._settings,

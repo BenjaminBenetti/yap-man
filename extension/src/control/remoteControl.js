@@ -69,11 +69,11 @@ export class RemoteControl {
         this._agent = new Agent({
             settings,
             onAct: request => computer.perform(request),
-            onPresent: page => {
-                // The page would cover what they are about.
-                if (page.html)
+            onPresent: request => {
+                // An answer would cover what they are about.
+                if (request.panels?.some(({stay}) => !stay))
                     annotator.clear();
-                return presenter.present(page);
+                return presenter.present(request);
             },
             onAnnotate: request => annotator.annotate(request),
             onState: state => this._showAgent(state),
@@ -112,7 +112,7 @@ export class RemoteControl {
 
     /**
      * @param {boolean} on - whether to control the computer. Turning it off stops everything
-     *     at once.
+     *     at once, but the panels that are there to stay do.
      */
     set(on) {
         if (on === this._isOn)
@@ -135,7 +135,7 @@ export class RemoteControl {
             this._agent.stop();
             this._computer.stop();
             this._annotator.stop();
-            this._presenter.stop();
+            this._presenter.rest();
             this._sign.dismiss();
             this._mark.dismiss();
         }
@@ -219,7 +219,8 @@ export class RemoteControl {
      */
     async _look() {
         try {
-            return await this._computer.lookAround();
+            const {text, pictures} = await this._computer.lookAround();
+            return {text: [text, this._presenter.describe()].filter(Boolean).join('\n'), pictures};
         } catch (error) {
             console.error('yap-man: looking at the screens failed', error);
             return undefined;

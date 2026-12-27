@@ -1,8 +1,9 @@
-import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+import {Presses} from '../ui/presses.js';
 
 const KEY = 'Escape';
 
@@ -15,9 +16,11 @@ export class Dismissal {
      * @param {Function} onDismiss - called when it has to go
      */
     constructor(contains, isAgent, onDismiss) {
-        this._contains = contains;
-        this._isAgent = isAgent;
         this._onDismiss = onDismiss;
+        this._presses = new Presses(event => {
+            if (!isAgent(event) && !contains(...event.get_coords()))
+                onDismiss();
+        });
         this._action = Meta.KeyBindingAction.NONE;
     }
 
@@ -32,26 +35,15 @@ export class Dismissal {
             if (action === this._action)
                 this._onDismiss();
         }, this);
-        global.stage.connectObject('captured-event', (_stage, event) => this._look(event), this);
+        this._presses.start();
     }
 
     /** Stops watching. */
     disable() {
         global.display.disconnectObject(this);
-        global.stage.disconnectObject(this);
+        this._presses.stop();
         if (this._action !== Meta.KeyBindingAction.NONE)
             global.display.ungrab_accelerator(this._action);
         this._action = Meta.KeyBindingAction.NONE;
-    }
-
-    /**
-     * @param {Clutter.Event} event - anything that happens, also in an app
-     * @returns {boolean} that it goes on to where it belongs
-     */
-    _look(event) {
-        const isPress = [Clutter.EventType.BUTTON_PRESS, Clutter.EventType.TOUCH_BEGIN].includes(event.type());
-        if (isPress && !this._isAgent(event) && !this._contains(...event.get_coords()))
-            this._onDismiss();
-        return Clutter.EVENT_PROPAGATE;
     }
 }

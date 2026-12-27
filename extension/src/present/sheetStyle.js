@@ -1,6 +1,9 @@
 /** How much of a sheet is above its glass: the upper half of the title. */
 export const ABOVE = 10;
 
+// How far the frame of one that is all of the monitor is from the edge.
+const FRAME = 14;
+
 /**
  * Sheets look like a program in a terminal. The glass draws the frame around the page,
  * and titles are on the lines of what they are the title of:
@@ -12,6 +15,9 @@ export const ABOVE = 10;
  *   └─────────────────────────┘
  *
  * What is in the frame scrolls if it is too much, and the title stays.
+ *
+ * With the class "fills" on the html element, the sheet has a size of its own, and is not as high
+ * as the page. With "full" it is all of the monitor, with a frame that the page draws itself.
  */
 export const SHEET_STYLE = `
     :root {
@@ -24,6 +30,14 @@ export const SHEET_STYLE = `
     body {
         box-sizing: border-box; max-height: calc(100vh - ${ABOVE}px); margin: ${ABOVE}px 0 0;
         padding: 28px 26px 24px; overflow-y: auto;
+    }
+    .fills body { height: calc(100vh - ${ABOVE}px); }
+    .fills body:has(> .rest) { display: flex; flex-direction: column; } .rest { flex: 1; min-height: 0; }
+    html.full { --cross-top: ${FRAME - ABOVE}px; font-size: clamp(16px, 0.9vw, 26px); }
+    .full body { height: 100vh; max-height: 100vh; margin: 0; padding: 56px 52px 44px; }
+    .full::before {
+        position: fixed; inset: ${FRAME}px; border: 1px solid #645d4b; border-radius: 5px; content: "";
+        pointer-events: none;
     }
     ::selection { background: var(--accent); color: #11100f; }
 
@@ -40,6 +54,7 @@ export const SHEET_STYLE = `
         position: fixed; z-index: 1; top: 0; left: 20px; max-width: calc(100% - 40px);
         font-size: 16px; line-height: ${2 * ABOVE + 1}px;
     }
+    .full body > h1:first-child { top: ${FRAME - ABOVE}px; left: 40px; max-width: calc(100% - 80px); }
     body > h1:first-child + * { margin-top: 0; } body > h1:first-child + :is(.card, .grid) { margin-top: 9px; }
     .card > :is(h1, h2, h3, h4):first-child {
         position: absolute; top: -10px; left: 10px; max-width: calc(100% - 20px);

@@ -15,7 +15,7 @@ export class Agent {
      * @param {Gio.Settings} options.settings - the extension's settings
      * @param {Function} options.onAct - called with what to do on the screen; returns a
      *     promise of what came of it
-     * @param {Function} options.onPresent - called with a page to show, or none to close it; returns a
+     * @param {Function} options.onPresent - called with panels to show, change or close; returns a
      *     promise of what came of it
      * @param {Function} options.onAnnotate - like onPresent, for notes beside things on the screen
      * @param {Function} options.onState - called with what it is doing: state, tool and label

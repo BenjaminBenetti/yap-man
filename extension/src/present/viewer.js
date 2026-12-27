@@ -2,9 +2,15 @@
  * Shows HTML pages, each in a window without a frame. Run by the extension with gjs,
  * as GNOME Shell itself cannot show a page. JSON lines, both ways:
  *
- *   {command: show, id, html, isNote, width, maxHeight}  ─►  {event: shown, id, width, height, isCut}
- *   {command: suit, id, isLight}                             {event: link, id, uri}
- *   {command: hide, id}                                      {event: click, id}
+ *   {command: show, id, isNote, page, room}  ─►  {event: shown, id, width, height, isCut}
+ *   {command: fit, id, room}                     {event: failed, id, message}
+ *   {command: suit, id, isLight}                 {event: link, id, uri}
+ *   {command: hide, id}                          {event: click, id}
+ *                                                {event: close, id}
+ *
+ * A page is {html}, or {program, every} for a program that prints it. The room for it is {width,
+ * maxHeight}, and also height for a sheet that has a size of its own, and isFull for one that is
+ * all of the monitor.
  */
 import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio';
@@ -13,7 +19,8 @@ import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 import WebKit from 'gi://WebKit?version=6.0';
 
-import {dress, REPORT} from './page.js';
+import {dress, SCRIPT} from './page.js';
+import {PageProgram} from './pageProgram.js';
 
 // Pictures with file:// addresses only show in a page that is from a file itself.
 // Even then the page cannot read them, or any other file.
@@ -21,6 +28,11 @@ const ADDRESS = 'file:///yap-man/page';
 
 // Before the page has said how high it is.
 const FIRST_HEIGHT = 420;
+
+const HAS_SCRIPT = /<script\b/i;
+
+// For what is no longer up to date.
+const STALE_OPACITY = 0.45;
 
 // The corners are as round as those of the glass; see presenter.js and annotator.js.
 const WINDOW_STYLE = `
@@ -62,31 +74,121 @@ class Page {
     }
 
     /**
-     * @param {object} page - what to show: html, and the most room there is: width and maxHeight
+     * @param {object} page - what to show: html, or program and every
+     * @param {object} room - how large it may be, see above
      */
-    show({html, width, maxHeight}) {
-        this._width = width;
-        this._maxHeight = maxHeight;
+    show({html, program, every}, room) {
+        this._program?.stop();
+        this._program = null;
+        this._html = null;
+        this._room = room;
         this._isNew = true;
-        // Until then, it is the page before that says how large it is.
-        this._isLoading = true;
-        this._resize(width, Math.min(FIRST_HEIGHT, maxHeight));
-        this._view.load_html(dress(html, this._isNote), ADDRESS);
-        // The page is only laid out in a window that is there.
-        this._window.set_visible(true);
+        if (!program) {
+            this._load(html);
+            return;
+        }
+        this._program = new PageProgram(program, every, {
+            onPage: printed => this._refresh(printed),
+            onFailure: message => this._doubt(message),
+        });
+        this._program.start();
+    }
+
+    /**
+     * Gives the page that is there another size.
+     *
+     * @param {object} room - how large it may be, see above
+     */
+    fit(room) {
+        this._room = room;
+        this._isNew = true;
+        if (this._html === null)
+            return;
+        this._resize(room.width, room.height ?? this._window.default_height);
+        this._run(`document.documentElement.className = ${JSON.stringify(['sheet', ...this._classes].join(' '))};
+            yapMan.report();`);
     }
 
     /**
      * @param {boolean} isLight - whether it is on light glass, for black text
      */
     suit(isLight) {
-        this._view.evaluate_javascript(`document.documentElement.classList.toggle('light', ${Boolean(isLight)})`,
-            -1, null, null, null, null);
+        this._run(`document.documentElement.classList.toggle('light', ${Boolean(isLight)})`);
     }
 
     /** Closes the window. */
     destroy() {
+        this._program?.stop();
         this._window.destroy();
+    }
+
+    /**
+     * @returns {string[]} what the style has to know about the room, see sheetStyle.js
+     */
+    get _classes() {
+        const {height, isFull} = this._room;
+        return [height && 'fills', isFull && 'full'].filter(Boolean);
+    }
+
+    /**
+     * Loads a page.
+     *
+     * @param {string} html - the page
+     */
+    _load(html) {
+        const {width, height, maxHeight} = this._room;
+        // Until then, it is the page before that says how large it is.
+        this._isLoading = true;
+        const before = this._window.visible ? this._window.default_height : FIRST_HEIGHT;
+        this._resize(width, height ?? Math.min(before, maxHeight));
+        this._html = html;
+        this._view.load_html(dress(html, this._isNote, this._classes), ADDRESS);
+        // The page is only laid out in a window that is there.
+        this._window.set_visible(true);
+    }
+
+    /**
+     * Shows the next page of a program, if it is not the same as before.
+     *
+     * @param {string} html - the page
+     */
+    _refresh(html) {
+        this._setStale(false);
+        if (html === this._html)
+            return;
+        // Scripts only run in a page that is loaded.
+        if (this._html === null || this._isLoading || [html, this._html].some(each => HAS_SCRIPT.test(each))) {
+            this._load(html);
+            return;
+        }
+        this._html = html;
+        this._run(`yapMan.update(${JSON.stringify(dress(html, this._isNote))})`);
+    }
+
+    /**
+     * Has the page look like what it is: no longer up to date.
+     *
+     * @param {string} message - why there is no other
+     */
+    _doubt(message) {
+        if (this._html === null)
+            this._report({event: 'failed', message});
+        else
+            this._setStale(true);
+    }
+
+    /**
+     * @param {boolean} isStale - whether what it shows is old
+     */
+    _setStale(isStale) {
+        this._view.opacity = isStale ? STALE_OPACITY : 1;
+    }
+
+    /**
+     * @param {string} script - what to run in the page
+     */
+    _run(script) {
+        this._view.evaluate_javascript(script, -1, null, null, null, null);
     }
 
     /**
@@ -94,13 +196,13 @@ class Page {
      */
     _createContent() {
         const content = new WebKit.UserContentManager();
-        content.add_script(new WebKit.UserScript(REPORT,
+        content.add_script(new WebKit.UserScript(SCRIPT,
             WebKit.UserContentInjectedFrames.TOP_FRAME, WebKit.UserScriptInjectionTime.END, null, null));
         content.register_script_message_handler('page', null);
         content.connect('script-message-received::page', (_content, value) => {
-            const {isClick, width, height} = JSON.parse(value.to_string());
-            if (isClick)
-                this._report({event: 'click'});
+            const {isClick, isClose, width, height} = JSON.parse(value.to_string());
+            if (isClick || isClose)
+                this._report({event: isClose ? 'close' : 'click'});
             else
                 this._fit(width, height);
         });
@@ -116,13 +218,14 @@ class Page {
     _fit(width, height) {
         if (this._isLoading || !(width > 0 && height > 0))
             return;
+        const room = this._room;
         const size = {
-            width: this._isNote ? Math.min(Math.ceil(width), this._width) : this._width,
-            height: Math.min(Math.ceil(height), this._maxHeight),
+            width: this._isNote ? Math.min(Math.ceil(width), room.width) : room.width,
+            height: room.height ?? Math.min(Math.ceil(height), room.maxHeight),
         };
         this._resize(size.width, size.height);
         if (this._isNew)
-            this._report({event: 'shown', ...size, isCut: height > this._maxHeight + 1});
+            this._report({event: 'shown', ...size, isCut: height > room.maxHeight + 1});
         this._isNew = false;
     }
 
@@ -169,21 +272,26 @@ class Viewer {
     }
 
     /**
-     * @param {object} command - show, suit or hide
+     * @param {object} command - show, fit, suit or hide
      */
-    carryOut({command, id, isNote, isLight, ...page}) {
-        if (command === 'hide') {
+    carryOut({command, id, isNote, isLight, page, room}) {
+        switch (command) {
+        case 'show':
+            if (!this._pages.has(id))
+                this._pages.set(id, new Page(id, Boolean(isNote), this._report));
+            this._pages.get(id).show(page, room);
+            break;
+        case 'fit':
+            this._pages.get(id)?.fit(room);
+            break;
+        case 'suit':
+            this._pages.get(id)?.suit(isLight);
+            break;
+        case 'hide':
             this._pages.get(id)?.destroy();
             this._pages.delete(id);
-            return;
+            break;
         }
-        if (command === 'suit') {
-            this._pages.get(id)?.suit(isLight);
-            return;
-        }
-        if (!this._pages.has(id))
-            this._pages.set(id, new Page(id, Boolean(isNote), this._report));
-        this._pages.get(id).show(page);
     }
 }
 

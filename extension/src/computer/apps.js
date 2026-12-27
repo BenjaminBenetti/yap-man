@@ -9,10 +9,10 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 const MOST_WINDOWS = 15;
 
 /**
- * @returns {Meta.Window[]} the windows that people see as such, the last used first
+ * @returns {Meta.Window[]} the windows that people see as such, the last used first; not our panels
  */
 function windows() {
-    return global.display.get_tab_list(Meta.TabList.NORMAL_ALL, null);
+    return global.display.get_tab_list(Meta.TabList.NORMAL_ALL, null).filter(window => !window.skip_taskbar);
 }
 
 /**

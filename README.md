@@ -153,6 +153,12 @@ account has.
 - **It can show you things**: a page in the middle of the screen that looks like a
   program in a terminal, for a comparison, a chart or a list. Escape, a click beside
   it or "close that" closes it.
+- **It can fill your screens with panels**: "keep the weather in the top right
+  corner", "put those two side by side", "show me the build at the bottom until it is
+  done", "make that full screen". Panels can be anywhere, of any size, on any monitor.
+  Those that are there to stay do so while you work, also after you turn computer
+  control off, and can keep themselves up to date. Point at one for the cross that
+  closes it.
 - **It can point at things**: small notes beside what they are about, to explain
   an app or teach you a game. They stay until it changes them or you click them.
 - **Go on talking while it works**, and it takes that into account. Say "stop",
