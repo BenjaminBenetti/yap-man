@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/BenjaminBenetti/yap-man/internal/audio"
+	"github.com/BenjaminBenetti/yap-man/internal/turn"
 )
 
 // fakeMic plays pieces of audio that the test queues.
@@ -242,7 +243,7 @@ func TestHandsFreeThinking(t *testing.T) {
 		r.mic.audio <- noise(0, 1500*time.Millisecond)
 		r.mic.audio <- noise(40, time.Second)
 		r.expectNothing()
-		r.mic.audio <- noise(0, 3100*time.Millisecond)
+		r.mic.audio <- noise(0, turn.DefaultTiming.GiveUp+100*time.Millisecond)
 		r.expect(Event{Event: "text", Text: "text 1", Submit: true})
 		if server.judgings < 2 || len(server.got) != 1 {
 			t.Errorf("judged %d times, %d texts", server.judgings, len(server.got))

@@ -68,8 +68,9 @@ func TestTurn(t *testing.T) {
 func TestEndsWithoutHelp(t *testing.T) {
 	s := NewSegmenter(DefaultTiming)
 	feed(s, append(sound(0.0005, time.Second), sound(0.1, time.Second)...))
-	events := feed(s, sound(0.0005, 3*time.Second))
-	expect(t, "long quiet", events, Paused, Paused, Paused, Paused, Ended)
+	events := feed(s, sound(0.0005, DefaultTiming.GiveUp))
+	want := append(slices.Repeat([]Event{Paused}, int(DefaultTiming.GiveUp/DefaultTiming.Pause)-1), Ended)
+	expect(t, "long quiet", events, want...)
 }
 
 // TestLongestTurn checks that a turn cannot grow without bound.
@@ -95,7 +96,7 @@ func TestClicksAreNotSpeech(t *testing.T) {
 func TestNoiseThatStarts(t *testing.T) {
 	s := NewSegmenter(DefaultTiming)
 	feed(s, sound(0.0005, 3*time.Second))
-	events := feed(s, sound(0.02, 7*time.Second))
+	events := feed(s, sound(0.02, DefaultTiming.GiveUp+4*time.Second))
 	if len(events) == 0 || events[len(events)-1] != Ended {
 		t.Fatalf("fan: events = %v", events)
 	}
@@ -109,4 +110,28 @@ func TestNoiseThatStarts(t *testing.T) {
 func TestSilentStart(t *testing.T) {
 	s := NewSegmenter(DefaultTiming)
 	expect(t, "start", feed(s, append(make([]byte, audio.Bytes(time.Second)), sound(0.01, 4*time.Second)...)))
+}
+
+// TestThinkingPause checks that five seconds of thinking do not split a turn,
+// and that a turn does end when nothing follows.
+func TestThinkingPause(t *testing.T) {
+	segmenter := NewSegmenter(DefaultTiming)
+	feed := func(pcm []byte) (ended bool) {
+		step := audio.Bytes(20 * time.Millisecond)
+		for at := 0; at < len(pcm); at += step {
+			if segmenter.Feed(pcm[at:at+step]) == Ended {
+				return true
+			}
+		}
+		return false
+	}
+	feed(sound(0.002, time.Second))
+	for _, part := range [][]byte{sound(0.1, 2*time.Second), sound(0.002, 5*time.Second), sound(0.1, 2*time.Second), sound(0.002, 5*time.Second)} {
+		if feed(part) {
+			t.Fatal("the turn ended during a pause to think")
+		}
+	}
+	if !feed(sound(0.002, 2*time.Second)) {
+		t.Error("the turn never ended")
+	}
 }

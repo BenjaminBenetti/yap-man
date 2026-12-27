@@ -42,7 +42,7 @@ var DefaultTiming = Timing{
 	Preroll: 500 * time.Millisecond,
 	Onset:   120 * time.Millisecond,
 	Pause:   600 * time.Millisecond,
-	GiveUp:  3 * time.Second,
+	GiveUp:  6 * time.Second,
 	Longest: 5 * time.Minute,
 }
 
