@@ -10,8 +10,10 @@ export default class TestDesktopExtension extends Extension {
     enable() {
         Main.panel.statusArea.screenSharing?.container.hide();
         this._hadOverview = Main.sessionMode.hasOverview;
-        if (!Main.layoutManager._startingUp)
+        if (!Main.layoutManager._startingUp) {
+            Main.overview.hide();
             return;
+        }
         Main.sessionMode.hasOverview = false;
         this._startedId = Main.layoutManager.connect('startup-complete', () => this._restoreOverview());
     }
@@ -29,5 +31,7 @@ export default class TestDesktopExtension extends Extension {
         Main.layoutManager.disconnect(this._startedId);
         this._startedId = 0;
         Main.sessionMode.hasOverview = this._hadOverview;
+        // The animation that opens it may have begun before this extension ran.
+        Main.overview.hide();
     }
 }

@@ -50,6 +50,8 @@ start_sound() {
 
 # configure makes the desktop comfortable to test in, and installs yap-man.
 configure() {
+  # The mouse starts in the top left corner, which would open the overview.
+  gsettings set org.gnome.desktop.interface enable-hot-corners false
   gsettings set org.gnome.shell welcome-dialog-last-shown-version 999
   gsettings set org.gnome.shell favorite-apps \
     "['org.gnome.TextEditor.desktop', 'org.gnome.Ptyxis.desktop', 'org.mozilla.firefox.desktop', 'org.gnome.Nautilus.desktop']"
