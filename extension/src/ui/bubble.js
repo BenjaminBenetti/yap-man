@@ -21,12 +21,13 @@ const HINTS = {listening: 'Listening', working: 'Finishing'};
  * Shows what is being said at the bottom of the monitor in use.
  *
  *   ╭────────────────────────────────╮
- *   │ so I think we should do that ▅ │
+ *   │ so I think we should do that a │
+ *   │ bit later ▅                    │
  *   ╰────────────────────────────────╯
- *     words                        sign
  *
- * The sign has a place of its own, with a fixed size: other fonts draw it, each a
- * bit wider or higher, and the words must not move with the voice.
+ * The sign is not part of the text, since the words must not move with the voice:
+ * another font draws it, which can be higher. There is always room for it on the
+ * right, and from there it moves to the last word.
  */
 export const Bubble = GObject.registerClass(
 class YapManBubble extends St.BoxLayout {
@@ -81,6 +82,17 @@ class YapManBubble extends St.BoxLayout {
         this.set_position(
             Math.round(area.x + (area.width - width) / 2),
             Math.round(isInTheWay ? line.y - gap - height : bottom));
+    }
+
+    /**
+     * Puts the sign right after the last word.
+     *
+     * @param {Clutter.ActorBox} box - where the bubble goes
+     */
+    vfunc_allocate(box) {
+        super.vfunc_allocate(box);
+        const [isKnown, end] = this._words.clutter_text.position_to_coords(-1);
+        this._sign.translation_x = isKnown ? Math.min(Math.round(end - this._words.width), 0) : 0;
     }
 
     /**
