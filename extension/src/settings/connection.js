@@ -1,7 +1,8 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-const PROGRAM = GLib.build_filenamev([GLib.get_home_dir(), '.local', 'bin', 'yap-man']);
+import {PROGRAM} from '../engine/program.js';
+
 const FILE = GLib.build_filenamev([GLib.get_user_config_dir(), 'yap-man', 'config.json']);
 
 /**

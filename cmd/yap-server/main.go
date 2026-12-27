@@ -20,6 +20,7 @@ import (
 	"github.com/BenjaminBenetti/yap-man/internal/server"
 	"github.com/BenjaminBenetti/yap-man/internal/serverconfig"
 	"github.com/BenjaminBenetti/yap-man/internal/speech"
+	"github.com/BenjaminBenetti/yap-man/internal/version"
 )
 
 // main serves until it is told to stop. "yap-server health" asks a running
@@ -59,7 +60,7 @@ func serve(config serverconfig.Config, log *slog.Logger) error {
 	}
 	failed := make(chan error, 1)
 	go func() { failed <- httpServer.ListenAndServe() }()
-	log.Info("yap-server is listening", "address", config.Listen, "cleanup", config.Cleanup.URL != "")
+	log.Info("yap-server is listening", "version", version.Version, "address", config.Listen, "cleanup", config.Cleanup.URL != "")
 	select {
 	case err := <-failed:
 		return err

@@ -28,15 +28,25 @@ The recording goes to your own server, which turns it into text and cleans it up
 
 ## Install
 
-Needs GNOME 50. Copy the `yap-man` binary to the computer, then:
+Needs GNOME 50, on Intel, AMD or ARM. Download `yap-man-gnome-extension.zip`
+from the [latest release](https://github.com/BenjaminBenetti/yap-man/releases/latest),
+then:
 
 ```
-./yap-man install
+gnome-extensions install --force yap-man-gnome-extension.zip
 ```
 
-Log out and back in once, so that GNOME loads the extension. Then click the YM
-icon in the top bar, open **Settings**, and enter the address of your server and
-its API key. "Save and test" says whether they work.
+Log out and back in, so that GNOME finds it. The first time, turn it on:
+
+```
+gnome-extensions enable yap-man@benjaminbenetti.github.com
+```
+
+Then click the YM icon in the top bar, open **Settings**, and enter the address
+of your server and its API key. "Save and test" says whether they work.
+
+Super+Space switches keyboard layouts in GNOME by default. Yap Man takes it over;
+layouts can be given another key in GNOME's keyboard settings.
 
 ```
 desktop (yap-man) ──audio──► server: speech to text → cleanup
@@ -44,14 +54,14 @@ desktop (yap-man) ──audio──► server: speech to text → cleanup
 ```
 
 The settings are also the place to change how many spaces it takes until it
-listens. Without a desktop, `yap-man setup -server URL` and `yap-man check` do
-the same as "Save and test".
+listens.
 
 ## Server
 
 The app knows one address and one API key. Everything else is up to the server,
-which reads it from environment variables: copy `server.env.example` to
-`server.env`, fill it in and run `docker compose up --build`.
+which reads it from environment variables: put `compose.yaml` and
+`server.env.example` from the release in a folder, copy the latter to
+`server.env`, fill it in and run `docker compose up`.
 
 An address that tries 10 different wrong API keys within ten minutes is shut out
 for 15 minutes. If the server is behind a reverse proxy, every request seems to
@@ -63,8 +73,8 @@ the key.
 
 ## Parts
 
-- `cmd/yap-man`: the desktop app. `yap-man engine` records and talks to the
-  server, and `yap-man install` installs the extension that runs it.
+- `cmd/yap-man`: the desktop app, which comes with the extension. `yap-man
+  engine` records and talks to the server.
 - `extension/`: the GNOME Shell extension: keys, typing,
   what shows at the text cursor, the top bar, and the settings window.
 - `cmd/yap-server`: receives recordings and returns text. Runs in a container
@@ -81,8 +91,32 @@ Open the repo in its dev container, which has all the tools.
 | Command | What it does |
 |---|---|
 | `make build` | Builds static binaries for Intel/AMD and ARM into `dist/` |
+| `make extension` | Puts them into `dist/yap-man-gnome-extension.zip` with the extension |
+| `make desktop` | Tries it all in a GNOME on a web page: see `testdesktop/` |
 | `make test` | Lints, then runs the tests |
 | `make check-static` | Checks that the binaries need no system libraries |
 
 The desktop app must stay a single static file that runs on any distro, so
 nothing in it may need cgo.
+
+### Releases
+
+Tag a commit on `main`, and GitHub does the rest:
+
+```
+git tag v1.2.3
+git push origin v1.2.3
+```
+
+The same works without a terminal: make a release with a new tag on GitHub's
+[release page](https://github.com/BenjaminBenetti/yap-man/releases/new). Once the
+tests pass, it publishes:
+
+- `yap-man-gnome-extension.zip`, `compose.yaml` and `server.env.example`, on the
+  release page
+- `ghcr.io/benjaminbenetti/yap-man-server`, for Intel, AMD and ARM
+- `ghcr.io/benjaminbenetti/yap-man-speech`, for Intel and AMD
+
+The images are tagged `1.2.3`, `1.2` and `latest`. A tag such as `v1.2.3-rc.1`
+makes a pre-release, which leaves the last two alone. To see whether a release
+would build, start the Release workflow by hand: that publishes nothing.

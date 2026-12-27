@@ -8,7 +8,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -17,9 +16,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/BenjaminBenetti/yap-man/extension"
 	"github.com/BenjaminBenetti/yap-man/internal/clientconfig"
-	"github.com/BenjaminBenetti/yap-man/internal/desktop"
 	"github.com/BenjaminBenetti/yap-man/internal/engine"
 	"github.com/BenjaminBenetti/yap-man/internal/mic"
 	"github.com/BenjaminBenetti/yap-man/internal/serverclient"
@@ -30,7 +27,6 @@ const usage = `usage: yap-man <command>
 
   setup -server URL   connect to a yap-man server; reads its API key from the input
   check               try the connection to the server
-  install             install the GNOME extension for the current user
   version             print the version
 
   engine              record and transcribe; run by the GNOME extension
@@ -75,8 +71,6 @@ func execute(args []string, stdin io.Reader, stdout io.Writer) error {
 		return setup(rest, stdin, stdout)
 	case command == "check" && len(rest) == 0:
 		return check(stdout)
-	case command == "install" && len(rest) == 0:
-		return install(stdout)
 	case command == "engine" && len(rest) == 0:
 		return runEngine(stdin, stdout)
 	case command == "version" && len(rest) == 0:
@@ -130,28 +124,6 @@ func connection() (serverclient.Connection, error) {
 	}
 	config, err := clientconfig.Load(path)
 	return serverclient.Connection{URL: config.Server, Key: config.Key}, err
-}
-
-// install puts this program and its extension in place.
-func install(stdout io.Writer) error {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return err
-	}
-	self, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	files, err := fs.Sub(extension.Files, "src")
-	if err != nil {
-		return err
-	}
-	installer := desktop.Installer{Home: home, UUID: extension.UUID, Extension: files, Run: desktop.Run}
-	if err := installer.Install(self); err != nil {
-		return err
-	}
-	_, err = fmt.Fprintln(stdout, "Installed. Log out and back in to start using it.")
-	return err
 }
 
 // runEngine serves the extension until it goes away. What keeps the engine from

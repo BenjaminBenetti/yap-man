@@ -19,6 +19,7 @@ RUN dnf -y install --setopt=install_weak_deps=False \
         ShellCheck \
         socat \
         sudo \
+        zip \
         # Sound: a virtual microphone, and tools to make and inspect clips
         ffmpeg-free \
         pipewire \

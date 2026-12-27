@@ -66,8 +66,8 @@ configure() {
   local extensions="$HOME/.local/share/gnome-shell/extensions"
   mkdir -p "$extensions"
   cp -RT "$HERE/shell-extension" "$extensions/test-desktop@yap-man"
-  gsettings set org.gnome.shell enabled-extensions "['test-desktop@yap-man']"
-  "$YAP_MAN" install
+  gnome-extensions install --force "$YAP_EXTENSION"
+  gsettings set org.gnome.shell enabled-extensions "['test-desktop@yap-man', 'yap-man@benjaminbenetti.github.com']"
 }
 
 start_sound

@@ -1,0 +1,144 @@
+# Builds a release from a version tag: v1.2.3, or v1.2.3-rc.1 to try one out.
+#
+#   tag ─► check ─► images ─► extension and GitHub release
+#
+# Start it by hand (Run workflow) to build all of it without publishing anything.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+env:
+  PUBLISH: ${{ github.ref_type == 'tag' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        with:
+          version: v2.15.0
+          install-only: true
+      - run: make test
+      - run: CGO_ENABLED=1 go test -race ./...
+
+  check-speech:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build --target test speech
+
+  images:
+    needs: [check, check-speech]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - name: server
+            context: .
+            file: deploy/server/Dockerfile
+            platforms: linux/amd64,linux/arm64
+          # It runs on a GPU, and those machines are Intel or AMD.
+          - name: speech
+            context: speech
+            file: speech/Dockerfile
+            platforms: linux/amd64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The default builder cannot build for two processors at once.
+      - run: docker buildx create --use
+      - name: Log in to the registry
+        if: env.PUBLISH == 'true'
+        env:
+          TOKEN: ${{ github.token }}
+        run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+      - name: Build
+        env:
+          NAME: ${{ matrix.name }}
+          CONTEXT: ${{ matrix.context }}
+          FILE: ${{ matrix.file }}
+          PLATFORMS: ${{ matrix.platforms }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-$NAME"
+          options=()
+          if [ "$PUBLISH" = true ]; then
+            options+=(--push --tag "$image:$version")
+            # 1.2 and latest follow the releases, not what is still being tried.
+            if [[ "$version" != *-* ]]; then
+              options+=(--tag "$image:${version%.*}" --tag "$image:latest")
+            fi
+          fi
+          docker buildx build "${options[@]}" \
+            --platform "$PLATFORMS" \
+            --file "$FILE" \
+            --build-arg "VERSION=$version" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$version" \
+            "$CONTEXT"
+
+  release:
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
+      - name: Build the extension
+        run: |
+          make extension check-static VERSION="${GITHUB_REF_NAME#v}"
+          # Run what is in the package, as GNOME will.
+          unzip -q dist/yap-man-gnome-extension.zip -d "$RUNNER_TEMP/extension"
+          test "$("$RUNNER_TEMP/extension/bin/yap-man" version)" = "${GITHUB_REF_NAME#v}"
+      - name: Publish
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          cat > "$RUNNER_TEMP/notes.md" <<NOTES
+          **Desktop:** download \`yap-man-gnome-extension.zip\`, then log out and in again after:
+
+          \`\`\`
+          gnome-extensions install --force yap-man-gnome-extension.zip
+          \`\`\`
+
+          **Server:** \`$image-server:$version\`, and for speech to text on a GPU \`$image-speech:$version\`
+          NOTES
+          options=(--verify-tag --generate-notes --notes-file "$RUNNER_TEMP/notes.md")
+          if [[ "$version" == *-* ]]; then
+            options+=(--prerelease)
+          fi
+          # It is there already if the tag was made on GitHub's release page.
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" "${options[@]}"
+          gh release upload "$GITHUB_REF_NAME" --clobber \
+            dist/yap-man-gnome-extension.zip compose.yaml server.env.example

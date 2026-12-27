@@ -52,7 +52,7 @@ start() {
   launch server env "${settings[@]}" "$ROOT/dist/yap-server"
   "$program" setup -server http://127.0.0.1:8091 <<< "$key" > /dev/null
 
-  launch session env YAP_DESKTOP_PORT="$PORT" YAP_MAN="$program" "$HERE/session.sh"
+  launch session env YAP_DESKTOP_PORT="$PORT" YAP_EXTENSION="$ROOT/dist/yap-man-gnome-extension.zip" "$HERE/session.sh"
   for _ in $(seq 150); do
     if curl -sf -o /dev/null "http://localhost:$PORT/healthz"; then
       echo "The test desktop is at http://localhost:$PORT"

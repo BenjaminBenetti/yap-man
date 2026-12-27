@@ -8,6 +8,7 @@ import {Dictation} from './dictation.js';
 import {AppText} from './input/appText.js';
 import {isTerminal} from './input/focusedApp.js';
 import {HoldKey} from './input/holdKey.js';
+import {takeFromLayouts} from './input/shortcut.js';
 import {SpaceEraser} from './input/spaceEraser.js';
 import {Typist} from './input/typist.js';
 import {VirtualKeyboard} from './input/virtualKeyboard.js';
@@ -39,6 +40,7 @@ export default class YapManExtension extends Extension {
         this._indicator.connect('settings-requested', () => this.openPreferences());
         Main.panel.addToStatusArea(this.uuid, this._indicator);
 
+        takeFromLayouts(this._settings.get_strv(SHORTCUT));
         Main.wm.addKeybinding(SHORTCUT, this._settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
             Shell.ActionMode.NORMAL, () => this._dictation.toggleHandsFree());
         this._settings.connectObject(

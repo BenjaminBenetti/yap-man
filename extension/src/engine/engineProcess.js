@@ -1,7 +1,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-const PROGRAM = GLib.build_filenamev([GLib.get_home_dir(), '.local', 'bin', 'yap-man']);
+import {PROGRAM} from './program.js';
 
 /**
  * Runs `yap-man engine`, which records and talks to the server, and exchanges

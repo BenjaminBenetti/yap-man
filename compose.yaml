@@ -1,7 +1,9 @@
-# Runs the dictation server on this machine: docker compose up --build
-# Copy server.env.example to server.env and fill it in first.
+# Runs the dictation server on this machine: docker compose up
+# Copy server.env.example to server.env and fill it in first. To run what is in
+# this repo instead of the latest release, add --build.
 services:
   server:
+    image: ghcr.io/benjaminbenetti/yap-man-server:${YAP_VERSION:-latest}
     build:
       context: .
       dockerfile: deploy/server/Dockerfile

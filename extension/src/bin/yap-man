@@ -1,0 +1,12 @@
+#!/bin/sh
+# Runs the yap-man program for this computer's processor. `make extension` puts
+# the programs beside this file.
+case "$(uname -m)" in
+  x86_64) arch=amd64 ;;
+  aarch64) arch=arm64 ;;
+  *)
+    echo "yap-man: there is no program for $(uname -m) processors" >&2
+    exit 1
+    ;;
+esac
+exec "$(dirname "$0")/yap-man-linux-$arch" "$@"
