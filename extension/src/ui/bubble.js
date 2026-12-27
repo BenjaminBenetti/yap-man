@@ -1,5 +1,4 @@
 import Clutter from 'gi://Clutter';
-import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Mtk from 'gi://Mtk';
 import Pango from 'gi://Pango';
@@ -14,24 +13,39 @@ const FADE_MS = 140;
 
 // How many letters of a draft there is room for.
 const LONGEST = 240;
-const COLORS = {listening: '#ff6b6b', working: '#f6c945'};
 
 // What it says while there are no words yet.
 const HINTS = {listening: 'Listening', working: 'Finishing'};
-const HINT_COLOR = '#a9a9b4';
 
-/** Shows what is being said at the bottom of the monitor in use. */
+/**
+ * Shows what is being said at the bottom of the monitor in use.
+ *
+ *   ╭────────────────────────────────╮
+ *   │ so I think we should do that ▅ │
+ *   ╰────────────────────────────────╯
+ *     words                        sign
+ *
+ * The sign has a place of its own, with a fixed size: other fonts draw it, each a
+ * bit wider or higher, and the words must not move with the voice.
+ */
 export const Bubble = GObject.registerClass(
-class YapManBubble extends St.Label {
+class YapManBubble extends St.BoxLayout {
     /** Creates it hidden. */
     _init() {
         super._init({visible: false, reactive: false, opacity: 0, style_class: 'yap-man-bubble'});
+        // A row asks for its width first otherwise, and has no room for a second line.
+        this.request_mode = Clutter.RequestMode.HEIGHT_FOR_WIDTH;
         this._isLeaving = false;
-        this.clutter_text.set({
+        this._words = new St.Label({x_expand: true});
+        this._words.clutter_text.set({
             line_wrap: true,
             line_wrap_mode: Pango.WrapMode.WORD_CHAR,
             ellipsize: Pango.EllipsizeMode.NONE,
         });
+        this._sign = new St.Label({y_align: Clutter.ActorAlign.END});
+        this._sign.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+        this.add_child(this._words);
+        this.add_child(this._sign);
         this._isOnTop = false;
         this.connect('notify::visible', () => this._stayOnTop(this.visible));
         this.connect('destroy', () => this._stayOnTop(false));
@@ -50,10 +64,10 @@ class YapManBubble extends St.Label {
     showDraft(text, sign, state, cursor) {
         const letters = [...text];
         const end = letters.length > LONGEST ? `…${letters.slice(-LONGEST).join('')}` : text;
-        const words = end
-            ? GLib.markup_escape_text(end, -1)
-            : `<span foreground="${HINT_COLOR}">${HINTS[state]}</span>`;
-        this.clutter_text.set_markup(`${words} <span foreground="${COLORS[state]}">${sign}</span>`);
+        this._words.style_class = end ? null : 'yap-man-hint';
+        this._say(end || HINTS[state]);
+        this._sign.style_class = `yap-man-sign yap-man-${state}`;
+        this._sign.text = sign;
         this._appear();
         // It is -1 for a window that is on no monitor.
         const monitor = global.display.focus_window?.get_monitor() ?? -1;
@@ -67,6 +81,17 @@ class YapManBubble extends St.Label {
         this.set_position(
             Math.round(area.x + (area.width - width) / 2),
             Math.round(isInTheWay ? line.y - gap - height : bottom));
+    }
+
+    /**
+     * @param {string} words - what to say
+     */
+    _say(words) {
+        if (words === this._words.text)
+            return;
+        this._words.text = words;
+        // Without this it can keep the size of the words before.
+        this._words.clutter_text.queue_relayout();
     }
 
     /** Fades away. */
