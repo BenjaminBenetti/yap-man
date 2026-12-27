@@ -22,10 +22,14 @@ func TestRun(t *testing.T) {
 		{name: "too many words", args: []string{"version", "please"}, wantCode: 2},
 		{name: "setup without a server", args: []string{"setup"}, wantCode: 2},
 		{name: "setup without a key", args: []string{"setup", "-server", "http://x"}, wantCode: 1, wantStdout: "API key: "},
+		{name: "local without a word", args: []string{"local"}, wantCode: 2},
+		{name: "local with an unknown word", args: []string{"local", "beer"}, wantCode: 2},
+		{name: "local before the download", args: []string{"local", "on"}, wantCode: 1},
 		{name: "check before setup", args: []string{"check"}, wantCode: 1},
-		{name: "engine before setup", args: []string{"engine"}, wantCode: 1, wantStdout: "{\"event\":\"error\",\"message\":\"Yap Man does not know your server yet: open its settings from the top bar\"}\n"},
+		{name: "engine before setup", args: []string{"engine"}, wantCode: 1, wantStdout: "{\"event\":\"error\",\"message\":\"Yap Man is not set up yet: open its settings from the top bar\"}\n"},
 	}
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer

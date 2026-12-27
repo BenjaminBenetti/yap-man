@@ -29,12 +29,22 @@ type Cleaner struct {
 	api       *openai.Client
 	model     string
 	reasoning string
+	// hasExamples is whether the model is shown how it is done.
+	hasExamples bool
 }
 
 // NewCleaner returns a Cleaner that asks api for model. reasoning is sent as
 // reasoning_effort, or left out of the request if empty.
 func NewCleaner(api *openai.Client, model, reasoning string) *Cleaner {
 	return &Cleaner{api: api, model: model, reasoning: reasoning}
+}
+
+// WithExamples returns a Cleaner that also shows the model how it is done, which
+// small ones need.
+func (c *Cleaner) WithExamples() *Cleaner {
+	other := *c
+	other.hasExamples = true
+	return &other
 }
 
 // message is one turn of a chat request.
@@ -60,6 +70,18 @@ type chatReply struct {
 	} `json:"choices"`
 }
 
+// messages returns the chat that ends with text, for the model to go on with.
+func (c *Cleaner) messages(system, text string, style wording.Style) []message {
+	chat := []message{{Role: "system", Content: system}}
+	if !c.hasExamples {
+		return append(chat, message{Role: "user", Content: text})
+	}
+	for _, shown := range examples[style] {
+		chat = append(chat, message{Role: "user", Content: marked(shown.said)}, message{Role: "assistant", Content: shown.wanted})
+	}
+	return append(chat, message{Role: "user", Content: marked(text)})
+}
+
 // Clean returns text in the given style, which has to be one with instructions.
 func (c *Cleaner) Clean(ctx context.Context, text string, style wording.Style) (string, error) {
 	system, ok := instructions[style]
@@ -68,7 +90,7 @@ func (c *Cleaner) Clean(ctx context.Context, text string, style wording.Style) (
 	}
 	body, err := json.Marshal(chatRequest{
 		Model:     c.model,
-		Messages:  []message{{Role: "system", Content: system}, {Role: "user", Content: text}},
+		Messages:  c.messages(system, text, style),
 		MaxTokens: replyTokenBase + len(text),
 		Reasoning: c.reasoning,
 	})

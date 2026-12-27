@@ -18,7 +18,9 @@ import (
 
 	"github.com/BenjaminBenetti/yap-man/internal/clientconfig"
 	"github.com/BenjaminBenetti/yap-man/internal/engine"
+	"github.com/BenjaminBenetti/yap-man/internal/local"
 	"github.com/BenjaminBenetti/yap-man/internal/mic"
+	"github.com/BenjaminBenetti/yap-man/internal/route"
 	"github.com/BenjaminBenetti/yap-man/internal/serverclient"
 	"github.com/BenjaminBenetti/yap-man/internal/version"
 )
@@ -26,8 +28,13 @@ import (
 const usage = `usage: yap-man <command>
 
   setup -server URL   connect to a yap-man server; reads its API key from the input
-  check               try the connection to the server
+  check               try the connection to the server, or the models on this computer
   version             print the version
+
+  local install       download the models, and turn speech into text on this computer
+  local on|off        choose between this computer and the server
+  local status        print what is downloaded, as JSON
+  local remove        delete the models, and go back to the server
 
   agent login         sign in with ChatGPT, for controlling the computer
   agent logout        forget the ChatGPT account
@@ -79,6 +86,8 @@ func execute(args []string, stdin io.Reader, stdout io.Writer) error {
 		return check(stdout)
 	case command == "engine" && len(rest) == 0:
 		return runEngine(stdin, stdout)
+	case command == "local" && len(rest) == 1:
+		return executeLocal(rest[0], stdout)
 	case command == "agent" && len(rest) == 1:
 		return executeAgent(rest[0], stdin, stdout)
 	case command == "version" && len(rest) == 0:
@@ -113,36 +122,63 @@ func setup(args []string, stdin io.Reader, stdout io.Writer) error {
 	return err
 }
 
-// check tries the saved connection.
+// check tries what is chosen in the settings.
 func check(stdout io.Writer) error {
+	config, err := settings()
+	if err != nil {
+		return err
+	}
+	if config.Local {
+		home, err := local.DefaultHome()
+		if err != nil {
+			return err
+		}
+		if err := checkLocal(context.Background(), home); err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(stdout, "it works on this computer")
+		return err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), checkTimeout)
 	defer cancel()
 	if err := serverclient.New(connection, http.DefaultClient).Check(ctx); err != nil {
 		return err
 	}
-	_, err := fmt.Fprintln(stdout, "connected")
+	_, err = fmt.Fprintln(stdout, "connected")
 	return err
 }
 
-// connection returns the server from the settings as they are now.
-func connection() (serverclient.Connection, error) {
+// settings returns the settings as they are now.
+func settings() (clientconfig.Config, error) {
 	path, err := clientconfig.Path()
 	if err != nil {
-		return serverclient.Connection{}, err
+		return clientconfig.Config{}, err
 	}
-	config, err := clientconfig.Load(path)
+	return clientconfig.Load(path)
+}
+
+// connection returns the server from the settings.
+func connection() (serverclient.Connection, error) {
+	config, err := settings()
 	return serverclient.Connection{URL: config.Server, Key: config.Key}, err
+}
+
+// isLocal reports whether the settings say to do without the server.
+func isLocal() bool {
+	config, err := settings()
+	return err == nil && config.Local
 }
 
 // runEngine serves the extension until it goes away. What keeps the engine from
 // starting is reported to the extension too, which shows it.
 func runEngine(stdin io.Reader, stdout io.Writer) error {
 	emitter := engine.NewEmitter(stdout)
-	dictation, err := newEngine(emitter)
+	dictation, end, err := newEngine(emitter)
 	if err != nil {
 		emitter.Emit(engine.Event{Event: "error", Message: err.Error()})
 		return err
 	}
+	defer end()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	commands := make(chan engine.Command)
@@ -155,15 +191,21 @@ func runEngine(stdin io.Reader, stdout io.Writer) error {
 	return <-failed
 }
 
-// newEngine connects the engine to the microphone and the server.
-func newEngine(emitter *engine.Emitter) (*engine.Engine, error) {
-	if _, err := connection(); err != nil {
-		return nil, err
+// newEngine connects the engine to the microphone, and to the server and the
+// models here. end has to be called when the engine has stopped.
+func newEngine(emitter *engine.Emitter) (dictation *engine.Engine, end func(), err error) {
+	if _, err := settings(); err != nil {
+		return nil, nil, err
 	}
 	recorder, err := mic.NewRecorder(exec.LookPath)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	server := serverclient.New(connection, &http.Client{Timeout: dictationTimeout})
-	return engine.New(recorder, server, emitter), nil
+	home, err := local.DefaultHome()
+	if err != nil {
+		return nil, nil, err
+	}
+	here := newLocalServer(home)
+	there := serverclient.New(connection, &http.Client{Timeout: dictationTimeout})
+	return engine.New(recorder, route.New(isLocal, here, there), emitter), here.Close, nil
 }

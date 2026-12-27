@@ -2,21 +2,21 @@ import Adw from 'gi://Adw';
 import GObject from 'gi://GObject';
 import Gtk from 'gi://Gtk';
 
-import {Connection} from './connection.js';
-
 const ICONS = {success: 'object-select-symbolic', error: 'dialog-warning-symbolic'};
 
 /** The part of the settings window about the server: its address, its key, and whether they work. */
 export const ServerGroup = GObject.registerClass(
 class YapManServerGroup extends Adw.PreferencesGroup {
-    /** Creates it with what is saved. */
-    _init() {
+    /**
+     * @param {Connection} connection - what is saved
+     */
+    _init(connection) {
         super._init({
             title: 'Server',
             description: 'Your yap-man server turns what you say into text and cleans it up. ' +
                 'Use an https:// address if it is not on your own network.',
         });
-        this._connection = new Connection();
+        this._connection = connection;
         const {server, key} = this._connection.load();
         this._server = new Adw.EntryRow({title: 'Address', text: server});
         this._key = new Adw.PasswordEntryRow({title: 'API key', text: key});

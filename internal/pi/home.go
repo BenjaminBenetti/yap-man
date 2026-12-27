@@ -12,6 +12,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+
+	"github.com/BenjaminBenetti/yap-man/internal/userdata"
 )
 
 // ErrNotSetUp means that Pi cannot be used before the user has signed in.
@@ -34,15 +36,8 @@ func NewHome(dir string) Home {
 
 // DefaultHome returns the Home of the current user.
 func DefaultHome() (Home, error) {
-	data := os.Getenv("XDG_DATA_HOME")
-	if !filepath.IsAbs(data) {
-		user, err := os.UserHomeDir()
-		if err != nil {
-			return Home{}, err
-		}
-		data = filepath.Join(user, ".local", "share")
-	}
-	return NewHome(filepath.Join(data, "yap-man")), nil
+	dir, err := userdata.Dir()
+	return NewHome(dir), err
 }
 
 // program is the path of Pi. It names the version, so that a new one is

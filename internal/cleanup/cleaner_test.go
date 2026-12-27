@@ -78,3 +78,35 @@ func TestStyles(t *testing.T) {
 		t.Errorf("as said: error %v after %d requests", err, len(asked))
 	}
 }
+
+// TestExamples shows small models how it is done in each style, and sets the
+// dictation apart in the same way.
+func TestExamples(t *testing.T) {
+	var chat []message
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req chatRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+		}
+		chat = req.Messages
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"Hi."},"finish_reason":"stop"}]}`))
+	}))
+	defer api.Close()
+	cleaner := NewCleaner(openai.NewClient(api.URL, "", api.Client()), "m", "").WithExamples()
+	for style := range instructions {
+		if _, err := cleaner.Clean(t.Context(), "um hi", style); err != nil {
+			t.Fatal(err)
+		}
+		if want := 2 + 2*len(examples[style]); len(chat) != want || want < 6 {
+			t.Fatalf("%s: %d messages", style, len(chat))
+		}
+		for i, turn := range chat[1:] {
+			if role := []string{"user", "assistant"}[i%2]; turn.Role != role || strings.Contains(turn.Content, "<dictation>") != (role == "user") {
+				t.Errorf("%s: message %d is %+v", style, i, turn)
+			}
+		}
+		if last := chat[len(chat)-1].Content; !strings.Contains(last, "\num hi\n") {
+			t.Errorf("%s: it ends with %q", style, last)
+		}
+	}
+}

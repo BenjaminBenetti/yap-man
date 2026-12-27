@@ -64,9 +64,18 @@ type fakeServer struct {
 	says     string
 	judgings int
 	drafts   int
+	// prepared has the style of each recording that was announced.
+	prepared []wording.Style
 	release  chan struct{}
 	// reading holds back drafts until something is sent. What it is, is the draft.
 	reading chan string
+}
+
+// Prepare notes the style.
+func (s *fakeServer) Prepare(style wording.Style) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.prepared = append(s.prepared, style)
 }
 
 // Dictate returns "text 1", "text 2" and so on.
@@ -283,6 +292,9 @@ func TestHold(t *testing.T) {
 		r.expect(Event{Event: "state", State: Idle})
 		if got := r.server.texts()[0]; got != 1860*time.Millisecond {
 			t.Errorf("the server got %v", got)
+		}
+		if got := r.server.prepared; len(got) != 1 {
+			t.Errorf("the server was told %d times to get ready", len(got))
 		}
 	})
 }

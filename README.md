@@ -2,7 +2,8 @@
 
 # yap-man
 
-Yap Manager: self-hosted voice dictation for Linux. You ramble, it types.
+Yap Manager: private voice dictation for Linux. You ramble, it types. It runs on
+your own server, or on the computer that you talk to.
 
 - **Hold the space bar and talk.** It types about four spaces first, takes them
   back and starts listening. Let go, and the text goes into whatever has keyboard
@@ -26,7 +27,8 @@ Yap Manager: self-hosted voice dictation for Linux. You ramble, it types.
   | Tidy | Your words, without the ums, false starts and repetition |
   | Convey | What you meant: ramble as long as you like, and it writes the message |
 
-The recording goes to your own server, which turns it into text and cleans it up.
+Your voice is turned into text and cleaned up on this computer, or by a server of
+your own. You choose which in the settings.
 
 ## Install
 
@@ -44,8 +46,9 @@ Log out and back in, so that GNOME finds it. The first time, turn it on:
 gnome-extensions enable yap-man@benjaminbenetti.github.com
 ```
 
-Then click the YM icon in the top bar, open **Settings**, and enter the address
-of your server and its API key. "Save and test" says whether they work.
+Then click the YM icon in the top bar and open **Settings**. Either turn on
+**Local AI**, or enter the address of your [server](#server) and its API key.
+"Save and test" says whether they work.
 
 Super+Space switches keyboard layouts in GNOME by default. Yap Man takes it over;
 layouts can be given another key in GNOME's keyboard settings.
@@ -57,6 +60,35 @@ desktop (yap-man) ──audio──► server: speech to text → cleanup
 
 The settings are also the place to change how many spaces it takes until it
 listens.
+
+## Local AI
+
+With Local AI on, there is no server: this computer does all of it. The first
+time, that downloads 5 GB, which takes a while; if it breaks off, it goes on
+from there the next time.
+
+- **It uses your graphics card**, of any maker, if it has about 6 GB of memory
+  free. Otherwise it uses the processor. On a fast one, a sentence takes two to
+  four seconds that way.
+- **It takes up memory only while you use it.** The models are loaded when you
+  start to talk, and leave 15 minutes after you last did.
+- Turning it off goes back to the server and keeps the download. **Delete** gets
+  the space back.
+
+What it downloads, to `~/.local/share/yap-man/local`:
+
+| | What for | Size | License |
+|---|---|---|---|
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | Runs the models | 0.03 GB | MIT |
+| [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) | Speech to text | 2.2 GB | Apache 2.0 |
+| [Qwen3.5 4B](https://huggingface.co/Qwen/Qwen3.5-4B), at 4 bits | Cleaning up | 2.7 GB | Apache 2.0 |
+| [Smart Turn v3](https://huggingface.co/pipecat-ai/smart-turn-v3) | Hearing that you are done | 0.03 GB | BSD 2-Clause |
+
+llama.cpp needs a few libraries that nearly every desktop has: OpenSSL 3, libgomp
+and libstdc++, and for the graphics card the Vulkan driver.
+
+Computer control works with it too, but what you say to the agent still goes to
+OpenAI, as text.
 
 ## Computer control
 
@@ -108,10 +140,11 @@ called `webkitgtk6.0` on Fedora and `gir1.2-webkit-6.0` on Debian and Ubuntu.
 
 ## Server
 
-The app knows one address and one API key. Everything else is up to the server,
-which reads it from environment variables: put `compose.yaml` and
-`server.env.example` from the release in a folder, copy the latter to
-`server.env`, fill it in and run `docker compose up`.
+One server can do the work for several computers, with larger models. The app knows
+one address and one API key. Everything else is up to the server, which reads it
+from environment variables: put `compose.yaml` and `server.env.example` from the
+release in a folder, copy the latter to `server.env`, fill it in and run
+`docker compose up`.
 
 An address that tries 10 different wrong API keys within ten minutes is shut out
 for 15 minutes. If the server is behind a reverse proxy, every request seems to
@@ -124,7 +157,8 @@ the key.
 ## Parts
 
 - `cmd/yap-man`: the desktop app, which comes with the extension. `yap-man
-  engine` records and talks to the server, and `yap-man agent` runs Pi for
+  engine` records and has the server or Local AI turn that into text, `yap-man
+  local` downloads the models for the latter, and `yap-man agent` runs Pi for
   computer control.
 - `extension/`: the GNOME Shell extension: keys, typing, the words as they are
   said, the top bar, the settings window, and the hands and eyes of the agent.
@@ -146,6 +180,13 @@ Open the repo in its dev container, which has all the tools.
 | `make desktop` | Tries it all in a GNOME on a web page: see `testdesktop/` |
 | `make test` | Lints, then runs the tests |
 | `make check-static` | Checks that the binaries need no system libraries |
+
+The tests with the real models of Local AI are skipped unless they can find them:
+
+```
+YAP_SMART_TURN=<folder> go test ./internal/smartturn
+YAP_LOCAL=~/.local/share/yap-man/local YAP_LOCAL_CLIPS=<folder> go test ./internal/local
+```
 
 The desktop app must stay a single static file that runs on any distro, so
 nothing in it may need cgo.

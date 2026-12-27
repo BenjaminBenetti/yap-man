@@ -39,12 +39,20 @@ func Loudness(pcm []byte) float64 {
 	return math.Min(math.Sqrt(sum/float64(count)), 1)
 }
 
+// headerSize is the length of what WAV puts before the samples.
+const headerSize = 44
+
 // WAV returns pcm as a WAV file.
 func WAV(pcm []byte) []byte {
-	const headerSize = 44
-	wav := make([]byte, 0, headerSize+len(pcm))
+	return append(header(len(pcm)), pcm...)
+}
+
+// header returns what comes before size bytes of samples in a WAV file, with
+// room for them after it.
+func header(size int) []byte {
+	wav := make([]byte, 0, headerSize+size)
 	wav = append(wav, "RIFF"...)
-	wav = binary.LittleEndian.AppendUint32(wav, uint32(headerSize-8+len(pcm)))
+	wav = binary.LittleEndian.AppendUint32(wav, uint32(headerSize-8+size))
 	wav = append(wav, "WAVEfmt "...)
 	wav = binary.LittleEndian.AppendUint32(wav, 16)
 	wav = binary.LittleEndian.AppendUint16(wav, 1) // PCM
@@ -54,6 +62,5 @@ func WAV(pcm []byte) []byte {
 	wav = binary.LittleEndian.AppendUint16(wav, bytesPerSample)
 	wav = binary.LittleEndian.AppendUint16(wav, 8*bytesPerSample)
 	wav = append(wav, "data"...)
-	wav = binary.LittleEndian.AppendUint32(wav, uint32(len(pcm)))
-	return append(wav, pcm...)
+	return binary.LittleEndian.AppendUint32(wav, uint32(size))
 }

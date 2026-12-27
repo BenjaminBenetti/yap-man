@@ -1,8 +1,11 @@
 import Adw from 'gi://Adw';
+import GObject from 'gi://GObject';
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
+import {Connection} from './settings/connection.js';
 import {ControlGroup} from './settings/controlGroup.js';
+import {LocalGroup} from './settings/localGroup.js';
 import {ServerGroup} from './settings/serverGroup.js';
 import {SpaceBarGroup} from './settings/spaceBarGroup.js';
 
@@ -13,7 +16,14 @@ export default class YapManPreferences extends ExtensionPreferences {
      */
     fillPreferencesWindow(window) {
         const page = new Adw.PreferencesPage();
-        page.add(new ServerGroup());
+        const connection = new Connection();
+        const local = new LocalGroup(connection.load().local);
+        const server = new ServerGroup(connection);
+        // Without a server, there is nothing to say about one.
+        local.bind_property('is-on', server, 'visible',
+            GObject.BindingFlags.SYNC_CREATE | GObject.BindingFlags.INVERT_BOOLEAN);
+        page.add(local);
+        page.add(server);
         page.add(new SpaceBarGroup(this.getSettings()));
         page.add(new ControlGroup(this.getSettings()));
         window.set_default_size(600, 860);

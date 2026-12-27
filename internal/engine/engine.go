@@ -44,6 +44,9 @@ type Recorder interface {
 
 // Server turns speech into text and judges whether a speaker is done.
 type Server interface {
+	// Prepare says that someone starts to talk, and wants text in this style. It
+	// returns at once.
+	Prepare(style wording.Style)
 	Dictate(ctx context.Context, pcm []byte, style wording.Style) (string, error)
 	TurnEnded(ctx context.Context, pcm []byte) (bool, error)
 	// Draft quickly returns the text in pcm as recognized.
@@ -172,6 +175,7 @@ func (e *Engine) carryOut(ctx context.Context, command Command) {
 
 // start opens the microphone.
 func (e *Engine) start(ctx context.Context, command Command) {
+	e.server.Prepare(command.Style)
 	recording, stop := context.WithCancel(ctx)
 	current := &session{mode: command.Mode, style: command.Style, stop: stop}
 	if command.Mode == HandsFree {

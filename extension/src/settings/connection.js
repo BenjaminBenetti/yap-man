@@ -4,20 +4,23 @@ import {runProgram} from '../engine/runProgram.js';
 
 const FILE = GLib.build_filenamev([GLib.get_user_config_dir(), 'yap-man', 'config.json']);
 
+const EMPTY = {local: false, server: '', key: ''};
+
 /**
  * The server that Yap Man uses. The yap-man program saves it and tries it, so
  * that there is one place that knows how; see cmd/yap-man.
  */
 export class Connection {
     /**
-     * @returns {{server: string, key: string}} what is saved; empty if nothing is
+     * @returns {{local: boolean, server: string, key: string}} what is saved: whether to do without
+     *     the server, and what it is; empty if nothing is
      */
     load() {
         try {
             const [, data] = GLib.file_get_contents(FILE);
-            return {server: '', key: '', ...JSON.parse(new TextDecoder().decode(data))};
+            return {...EMPTY, ...JSON.parse(new TextDecoder().decode(data))};
         } catch {
-            return {server: '', key: ''};
+            return EMPTY;
         }
     }
 

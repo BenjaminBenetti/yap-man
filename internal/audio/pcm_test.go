@@ -44,3 +44,40 @@ func TestLengths(t *testing.T) {
 		t.Errorf("got %v", got)
 	}
 }
+
+// TestFromWAV takes back what WAV made, and nothing else.
+func TestFromWAV(t *testing.T) {
+	pcm := bytes.Repeat([]byte{1, 2}, 100)
+	if got, err := FromWAV(WAV(pcm)); err != nil || !bytes.Equal(got, pcm) {
+		t.Errorf("got %d bytes, %v", len(got), err)
+	}
+	stereo := WAV(pcm)
+	stereo[22] = 2
+	for _, wav := range [][]byte{nil, pcm[:40], stereo, WAV(pcm)[:100]} {
+		if _, err := FromWAV(wav); err == nil {
+			t.Errorf("%d bytes were accepted", len(wav))
+		}
+	}
+}
+
+// TestSplit cuts where it is quiet, loses nothing, and leaves short recordings alone.
+func TestSplit(t *testing.T) {
+	loud := binary.LittleEndian.AppendUint16(nil, 0x4000)
+	pcm := bytes.Repeat(loud, 70*SampleRate)
+	for _, quiet := range []time.Duration{10 * time.Second, 27 * time.Second, 50 * time.Second} {
+		clear(pcm[Bytes(quiet):Bytes(quiet+300*time.Millisecond)])
+	}
+	parts := Split(pcm, 30*time.Second)
+	if len(parts) != 3 || !bytes.Equal(bytes.Join(parts, nil), pcm) {
+		t.Fatalf("%d parts", len(parts))
+	}
+	for i, want := range []time.Duration{27 * time.Second, 50 * time.Second} {
+		at := Duration(bytes.Join(parts[:i+1], nil))
+		if at < want || at > want+300*time.Millisecond {
+			t.Errorf("cut %d is at %v, want %v", i, at, want)
+		}
+	}
+	if parts := Split(pcm[:100], 30*time.Second); len(parts) != 1 || len(parts[0]) != 100 {
+		t.Errorf("a short one became %d parts", len(parts))
+	}
+}
