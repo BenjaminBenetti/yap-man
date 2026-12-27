@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -37,5 +39,20 @@ func TestRun(t *testing.T) {
 				t.Error("a failed command printed no help")
 			}
 		})
+	}
+}
+
+// TestWorkFolder makes the folder the first time, and keeps what is in it.
+func TestWorkFolder(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	for range 2 {
+		dir, err := workFolder()
+		if err != nil || dir != filepath.Join(home, "yap") {
+			t.Fatalf("got %q, %v", dir, err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "notes"), nil, 0o600); err != nil {
+			t.Error(err)
+		}
 	}
 }

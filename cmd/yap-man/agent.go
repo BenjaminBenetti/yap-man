@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -99,7 +100,7 @@ func connectAgent(ctx context.Context, home pi.Home, stdin io.Reader, emitter *a
 	if _, err := home.Token(ctx); err != nil {
 		return err
 	}
-	dir, err := os.UserHomeDir()
+	dir, err := workFolder()
 	if err != nil {
 		return err
 	}
@@ -117,4 +118,15 @@ func connectAgent(ctx context.Context, home pi.Home, stdin io.Reader, emitter *a
 		return nil
 	}
 	return errors.Join(<-failed, harness.Close())
+}
+
+// workFolder returns the folder that the agent starts in, and makes it if it is
+// not there: "yap" in the home folder, so that its files are not all over that.
+func workFolder() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(home, "yap")
+	return dir, os.MkdirAll(dir, 0o750)
 }

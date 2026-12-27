@@ -86,6 +86,8 @@ how hard it thinks and how fast it runs, from what your account has.
 - **Shift+Super+Space** ends it at once, whatever it is doing. The next time
   starts a new conversation.
 
+The files it makes go to the folder `yap` in your home folder, unless you say where.
+
 The agent can do whatever you can do on your computer, without asking first. What
 you say to it and pictures of your screen go to OpenAI, and what is on the screen
 may mislead it, so keep an eye on it.
