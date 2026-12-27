@@ -1,0 +1,19 @@
+[Unit]
+Description=Strata LLM server (Qwen4-35B-A3B Balanced)
+Documentation=https://github.com/Niko1221/Strata
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=HOME=/root
+# Launched through /bin/sh: SELinux will not let systemd run programs in /root directly.
+ExecStart=/bin/sh -c 'exec /root/.local/bin/strata serve --profile /root/strata-service.json --quiet'
+Restart=on-failure
+RestartSec=15
+TimeoutStartSec=600
+TimeoutStopSec=60
+LimitMEMLOCK=infinity
+
+[Install]
+WantedBy=multi-user.target
