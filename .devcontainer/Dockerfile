@@ -52,6 +52,12 @@ RUN dnf -y install --setopt=install_weak_deps=False \
         wl-clipboard \
     && dnf clean all
 
+# Chrome too: Slack and many other apps are built on it. Google has no Fedora
+# package of it for ARM.
+COPY google-chrome.repo /etc/yum.repos.d/
+RUN [ "$(uname -m)" != x86_64 ] \
+    || { dnf -y install --setopt=install_weak_deps=False google-chrome-stable && dnf clean all; }
+
 COPY --from=go /usr/local/go /usr/local/go
 COPY --from=go /go/bin /go/bin
 ENV GOPATH=/go LANG=en_US.UTF-8 PATH=/usr/local/go/bin:/go/bin:$PATH

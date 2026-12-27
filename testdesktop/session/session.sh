@@ -56,7 +56,7 @@ configure() {
   gsettings set org.gnome.desktop.interface enable-hot-corners false
   gsettings set org.gnome.shell welcome-dialog-last-shown-version 999
   gsettings set org.gnome.shell favorite-apps \
-    "['org.gnome.TextEditor.desktop', 'org.gnome.Ptyxis.desktop', 'org.mozilla.firefox.desktop', 'org.gnome.Nautilus.desktop']"
+    "['org.gnome.TextEditor.desktop', 'org.gnome.Ptyxis.desktop', 'google-chrome.desktop', 'org.mozilla.firefox.desktop', 'org.gnome.Nautilus.desktop']"
   gsettings set org.gnome.desktop.session idle-delay 0
   gsettings set org.gnome.desktop.screensaver lock-enabled false
   gsettings set org.gnome.TextEditor restore-session false
