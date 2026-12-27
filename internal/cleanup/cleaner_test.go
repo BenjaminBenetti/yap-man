@@ -33,7 +33,7 @@ func TestClean(t *testing.T) {
 				if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 					t.Error(err)
 				}
-				if len(req.Messages) != 2 || req.Messages[1] != (message{Role: "user", Content: said}) {
+				if last := req.Messages[len(req.Messages)-1]; last != (message{Role: "user", Content: marked(said)}) {
 					t.Errorf("messages = %+v", req.Messages)
 				}
 				if req.Model != "m" || req.Reasoning != "none" {
@@ -79,7 +79,7 @@ func TestStyles(t *testing.T) {
 	}
 }
 
-// TestExamples shows small models how it is done in each style, and sets the
+// TestExamples shows the model how it is done in each style, and sets the
 // dictation apart in the same way.
 func TestExamples(t *testing.T) {
 	var chat []message
@@ -92,7 +92,7 @@ func TestExamples(t *testing.T) {
 		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"Hi."},"finish_reason":"stop"}]}`))
 	}))
 	defer api.Close()
-	cleaner := NewCleaner(openai.NewClient(api.URL, "", api.Client()), "m", "").WithExamples()
+	cleaner := NewCleaner(openai.NewClient(api.URL, "", api.Client()), "m", "")
 	for style := range instructions {
 		if _, err := cleaner.Clean(t.Context(), "um hi", style); err != nil {
 			t.Fatal(err)

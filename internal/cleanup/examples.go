@@ -7,8 +7,9 @@ type example struct {
 	said, wanted string
 }
 
-// examples show small models what the instructions mean. Without them, they
-// answer a dictated question or order now and then instead of editing it.
+// examples show the model what the instructions mean. Without them, all but the
+// largest ones answer a dictated question or order now and then instead of
+// editing it.
 var examples = map[wording.Style][]example{
 	wording.Tidy: {
 		{saidOrder, "Can you write me a SQL query that gets all the users who signed up in April, and sort them by name?"},

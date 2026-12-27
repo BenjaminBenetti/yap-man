@@ -92,7 +92,7 @@ func transcriber(api *openai.Client) dictation.Transcriber {
 
 // cleaner returns what cleans up text.
 func cleaner(api *openai.Client) *cleanup.Cleaner {
-	return cleanup.NewCleaner(api, anyModel, "").WithExamples()
+	return cleanup.NewCleaner(api, anyModel, "")
 }
 
 // warmSpeech has the model hear a second of silence, because the first time
