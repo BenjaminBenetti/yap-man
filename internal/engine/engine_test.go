@@ -14,6 +14,7 @@ import (
 
 	"github.com/BenjaminBenetti/yap-man/internal/audio"
 	"github.com/BenjaminBenetti/yap-man/internal/turn"
+	"github.com/BenjaminBenetti/yap-man/internal/wording"
 )
 
 // fakeMic plays pieces of audio that the test queues.
@@ -53,7 +54,7 @@ type fakeServer struct {
 }
 
 // Dictate returns "text 1", "text 2" and so on.
-func (s *fakeServer) Dictate(ctx context.Context, pcm []byte, clean bool) (string, error) {
+func (s *fakeServer) Dictate(ctx context.Context, pcm []byte, style wording.Style) (string, error) {
 	if s.release != nil {
 		select {
 		case <-s.release:
@@ -68,8 +69,8 @@ func (s *fakeServer) Dictate(ctx context.Context, pcm []byte, clean bool) (strin
 		return "", s.err
 	}
 	text := "text " + string(rune('0'+len(s.got)))
-	if !clean {
-		text += " raw"
+	if style != "" {
+		text += " " + string(style)
 	}
 	return text, nil
 }
@@ -304,6 +305,20 @@ func TestHoldAgain(t *testing.T) {
 }
 
 // TestSlip checks that a hold too short to say anything does nothing.
+func TestStyle(t *testing.T) {
+	r := newRig(t, &fakeServer{})
+	for _, want := range []string{"text 1 as-said", "text 2 convey"} {
+		r.commands <- Command{Command: "start", Mode: Hold, Style: wording.Style(want[len("text 1 "):])}
+		r.expect(Event{Event: "state", State: Listening})
+		r.say(noise(20, time.Second))
+		r.commands <- Command{Command: "stop"}
+		r.say(noise(0, time.Second))
+		r.expect(Event{Event: "state", State: Working})
+		r.expect(Event{Event: "text", Text: want})
+		r.expect(Event{Event: "state", State: Idle})
+	}
+}
+
 func TestSilentHold(t *testing.T) {
 	r := newRig(t, &fakeServer{})
 	r.start(Hold)

@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+
+	"github.com/BenjaminBenetti/yap-man/internal/wording"
 )
 
 // fakeStep stands in for both steps: it returns fixed text or an error.
@@ -23,7 +25,7 @@ func (f *fakeStep) Transcribe(context.Context, []byte) (string, error) {
 }
 
 // Clean returns the fixed text.
-func (f *fakeStep) Clean(context.Context, string) (string, error) {
+func (f *fakeStep) Clean(context.Context, string, wording.Style) (string, error) {
 	f.calls++
 	return f.text, f.err
 }
@@ -35,22 +37,22 @@ func TestDictate(t *testing.T) {
 		name          string
 		speech        fakeStep
 		cleaner       fakeStep
-		clean         bool
+		style         wording.Style
 		want          Result
 		wantErr       error
 		wantCleanings int
 	}{
-		{"cleaned", fakeStep{text: "um hi"}, fakeStep{text: "Hi."}, true, Result{"Hi.", "um hi", true}, nil, 1},
-		{"not asked to clean", fakeStep{text: "um hi"}, fakeStep{text: "Hi."}, false, Result{"um hi", "um hi", false}, nil, 0},
-		{"cleanup fails", fakeStep{text: "um hi"}, fakeStep{err: broken}, true, Result{"um hi", "um hi", false}, nil, 1},
-		{"nothing said", fakeStep{}, fakeStep{text: "Hi."}, true, Result{}, nil, 0},
-		{"speech fails", fakeStep{err: broken}, fakeStep{}, true, Result{}, broken, 0},
+		{"cleaned", fakeStep{text: "um hi"}, fakeStep{text: "Hi."}, wording.Tidy, Result{"Hi.", "um hi", true}, nil, 1},
+		{"as said", fakeStep{text: "um hi"}, fakeStep{text: "Hi."}, wording.AsSaid, Result{"um hi", "um hi", false}, nil, 0},
+		{"cleanup fails", fakeStep{text: "um hi"}, fakeStep{err: broken}, wording.Convey, Result{"um hi", "um hi", false}, nil, 1},
+		{"nothing said", fakeStep{}, fakeStep{text: "Hi."}, wording.Convey, Result{}, nil, 0},
+		{"speech fails", fakeStep{err: broken}, fakeStep{}, wording.Tidy, Result{}, broken, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var log bytes.Buffer
 			service := NewService(&tt.speech, &tt.cleaner, slog.New(slog.NewTextHandler(&log, nil)))
-			got, err := service.Dictate(t.Context(), nil, tt.clean)
+			got, err := service.Dictate(t.Context(), nil, tt.style)
 			if got != tt.want || !errors.Is(err, tt.wantErr) {
 				t.Errorf("got %+v, %v; want %+v, %v", got, err, tt.want, tt.wantErr)
 			}

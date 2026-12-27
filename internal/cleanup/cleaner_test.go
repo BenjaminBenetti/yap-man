@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/BenjaminBenetti/yap-man/internal/openai"
+	"github.com/BenjaminBenetti/yap-man/internal/wording"
 )
 
 // TestClean checks what is accepted as cleaned text, and that the dictation is
@@ -43,10 +44,37 @@ func TestClean(t *testing.T) {
 				}}})
 			}))
 			defer api.Close()
-			got, err := NewCleaner(openai.NewClient(api.URL, "", api.Client()), "m", "none").Clean(t.Context(), said)
+			got, err := NewCleaner(openai.NewClient(api.URL, "", api.Client()), "m", "none").Clean(t.Context(), said, wording.Tidy)
 			if got != tt.want || !errors.Is(err, tt.wantErr) {
 				t.Errorf("got %q, %v; want %q, %v", got, err, tt.want, tt.wantErr)
 			}
 		})
+	}
+}
+
+// TestStyles checks that each style has instructions of its own, and that a
+// style without any is not sent.
+func TestStyles(t *testing.T) {
+	var asked []string
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req chatRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+		}
+		asked = append(asked, req.Messages[0].Content)
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"Hi."},"finish_reason":"stop"}]}`))
+	}))
+	defer api.Close()
+	cleaner := NewCleaner(openai.NewClient(api.URL, "", api.Client()), "m", "none")
+	for _, style := range []wording.Style{wording.Tidy, wording.Convey} {
+		if got, err := cleaner.Clean(t.Context(), "um hi", style); got != "Hi." || err != nil {
+			t.Errorf("%s: %q, %v", style, got, err)
+		}
+	}
+	if len(asked) != 2 || asked[0] == "" || asked[1] == "" || asked[0] == asked[1] {
+		t.Errorf("instructions = %q", asked)
+	}
+	if _, err := cleaner.Clean(t.Context(), "um hi", wording.AsSaid); err == nil || len(asked) != 2 {
+		t.Errorf("as said: error %v after %d requests", err, len(asked))
 	}
 }

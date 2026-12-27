@@ -11,6 +11,7 @@ import (
 
 	"github.com/BenjaminBenetti/yap-man/internal/dictation"
 	"github.com/BenjaminBenetti/yap-man/internal/speech"
+	"github.com/BenjaminBenetti/yap-man/internal/wording"
 )
 
 const wav = "RIFF\x00\x00\x00\x00WAVEdata"
@@ -19,14 +20,14 @@ const wav = "RIFF\x00\x00\x00\x00WAVEdata"
 type fakeDictator struct {
 	err   error
 	calls int
-	clean bool
+	style wording.Style
 }
 
 // Dictate returns fixed text, or the error that was set.
-func (f *fakeDictator) Dictate(_ context.Context, _ []byte, clean bool) (dictation.Result, error) {
+func (f *fakeDictator) Dictate(_ context.Context, _ []byte, style wording.Style) (dictation.Result, error) {
 	f.calls++
-	f.clean = clean
-	return dictation.Result{Text: "Hi.", Raw: "um hi", Cleaned: clean}, f.err
+	f.style = style
+	return dictation.Result{Text: "Hi.", Raw: "um hi", Cleaned: style != wording.AsSaid}, f.err
 }
 
 // Draft returns fixed words, or the error that was set.
@@ -65,9 +66,12 @@ func TestDictations(t *testing.T) {
 		wantStatus             int
 		wantBody               string
 		wantCalls              int
+		wantStyle              wording.Style
 	}{
-		{name: "cleaned", key: "Bearer k", body: wav, wantStatus: 200, wantBody: `{"text":"Hi.","raw":"um hi","cleaned":true}`, wantCalls: 1},
-		{name: "as recognized", key: "Bearer k", query: "?clean=false", body: wav, wantStatus: 200, wantBody: `"cleaned":false`, wantCalls: 1},
+		{name: "cleaned", key: "Bearer k", body: wav, wantStatus: 200, wantBody: `{"text":"Hi.","raw":"um hi","cleaned":true}`, wantCalls: 1, wantStyle: wording.Tidy},
+		{name: "as recognized", key: "Bearer k", query: "?style=as-said", body: wav, wantStatus: 200, wantBody: `"cleaned":false`, wantCalls: 1, wantStyle: wording.AsSaid},
+		{name: "only the meaning", key: "Bearer k", query: "?style=convey", body: wav, wantStatus: 200, wantBody: `"text":"Hi."`, wantCalls: 1, wantStyle: wording.Convey},
+		{name: "unknown style", key: "Bearer k", query: "?style=poem", body: wav, wantStatus: 400, wantBody: "update"},
 		{name: "no key", body: wav, wantStatus: 401, wantBody: "key"},
 		{name: "wrong key", key: "Bearer x", body: wav, wantStatus: 401, wantBody: "key"},
 		{name: "key without scheme", key: "k", body: wav, wantStatus: 401, wantBody: "key"},
@@ -87,6 +91,9 @@ func TestDictations(t *testing.T) {
 			handler.ServeHTTP(reply, req)
 			if reply.Code != tt.wantStatus || !strings.Contains(reply.Body.String(), tt.wantBody) {
 				t.Errorf("got %d %s; want %d with %s", reply.Code, reply.Body, tt.wantStatus, tt.wantBody)
+			}
+			if tt.wantStyle != "" && fake.style != tt.wantStyle {
+				t.Errorf("style %q, want %q", fake.style, tt.wantStyle)
 			}
 			if fake.calls != tt.wantCalls {
 				t.Errorf("dictated %d times, want %d", fake.calls, tt.wantCalls)

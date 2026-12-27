@@ -14,11 +14,12 @@ import (
 
 	"github.com/BenjaminBenetti/yap-man/internal/dictation"
 	"github.com/BenjaminBenetti/yap-man/internal/speech"
+	"github.com/BenjaminBenetti/yap-man/internal/wording"
 )
 
 // Dictator turns a WAV recording into text.
 type Dictator interface {
-	Dictate(ctx context.Context, wav []byte, clean bool) (dictation.Result, error)
+	Dictate(ctx context.Context, wav []byte, style wording.Style) (dictation.Result, error)
 	Draft(ctx context.Context, wav []byte) (string, error)
 }
 
@@ -38,7 +39,7 @@ type Options struct {
 //
 //	GET  /health         200 while the server runs; needs no key
 //	POST /v1/dictations  a WAV file in, a dictation.Result out;
-//	                     ?clean=false returns the text as recognized
+//	                     ?style= is a wording.Style, or tidy if left out
 //	POST /v1/drafts      a WAV file in, {"text": string} out: the words so far
 //	                     of someone who is still talking
 //	POST /v1/turns       a WAV file in, {"ended": bool} out: whether the
@@ -71,11 +72,16 @@ func requireKey(key string, next http.Handler) http.Handler {
 // dictate handles one recording.
 func dictate(dictator Dictator, maxBytes int64, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		style, err := wording.Parse(r.URL.Query().Get("style"))
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "the server does not know this way of cleaning up; it may need an update")
+			return
+		}
 		wav, ok := readWAV(w, r, maxBytes)
 		if !ok {
 			return
 		}
-		result, err := dictator.Dictate(r.Context(), wav, r.URL.Query().Get("clean") != "false")
+		result, err := dictator.Dictate(r.Context(), wav, style)
 		if err != nil {
 			log.Error("dictation failed", "error", err)
 			writeError(w, http.StatusBadGateway, "speech to text is not working right now")

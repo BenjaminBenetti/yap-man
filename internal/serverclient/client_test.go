@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/BenjaminBenetti/yap-man/internal/wording"
 )
 
 // TestClient checks both requests against a stand-in server.
@@ -16,9 +18,9 @@ func TestClient(t *testing.T) {
 			t.Errorf("%s: key %q, body %.4q", r.URL, r.Header.Get("Authorization"), body)
 		}
 		switch r.URL.String() {
-		case "/v1/dictations":
+		case "/v1/dictations?style=convey":
 			_, _ = io.WriteString(w, `{"text":"Hi.","raw":"um hi","cleaned":true}`)
-		case "/v1/dictations?clean=false":
+		case "/v1/dictations?style=as-said":
 			_, _ = io.WriteString(w, `{"text":"um hi","raw":"um hi"}`)
 		case "/v1/drafts":
 			_, _ = io.WriteString(w, `{"text":"um h"}`)
@@ -28,9 +30,9 @@ func TestClient(t *testing.T) {
 	}))
 	defer server.Close()
 	client := New(server.URL+"/", "k", server.Client())
-	for clean, want := range map[bool]string{true: "Hi.", false: "um hi"} {
-		if got, err := client.Dictate(t.Context(), nil, clean); got != want || err != nil {
-			t.Errorf("clean %v: %q, %v", clean, got, err)
+	for style, want := range map[wording.Style]string{wording.Convey: "Hi.", wording.AsSaid: "um hi"} {
+		if got, err := client.Dictate(t.Context(), nil, style); got != want || err != nil {
+			t.Errorf("%s: %q, %v", style, got, err)
 		}
 	}
 	if got, err := client.Draft(t.Context(), nil); got != "um h" || err != nil {
@@ -48,11 +50,11 @@ func TestClientErrors(t *testing.T) {
 		_, _ = io.WriteString(w, `{"error":"missing or wrong key"}`)
 	}))
 	client := New(server.URL, "k", server.Client())
-	if _, err := client.Dictate(t.Context(), nil, true); err == nil || err.Error() != "missing or wrong key" {
+	if _, err := client.Dictate(t.Context(), nil, wording.Tidy); err == nil || err.Error() != "missing or wrong key" {
 		t.Errorf("wrong key: %v", err)
 	}
 	server.Close()
-	if _, err := client.Dictate(t.Context(), nil, true); err == nil || !strings.Contains(err.Error(), "cannot be reached") {
+	if _, err := client.Dictate(t.Context(), nil, wording.Tidy); err == nil || !strings.Contains(err.Error(), "cannot be reached") {
 		t.Errorf("server down: %v", err)
 	}
 }

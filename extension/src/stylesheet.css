@@ -8,3 +8,11 @@
     color: #ffffff;
 }
 .yap-man-at-cursor { color: #ff6b6b; font-family: monospace; }
+.yap-man-choice {
+    padding: 2px;
+    border-radius: 99px;
+    background-color: rgba(128, 128, 128, 0.25);
+}
+.yap-man-choice-button { padding: 3px 11px; border-radius: 99px; }
+.yap-man-choice-button:hover, .yap-man-choice-button:focus { background-color: rgba(128, 128, 128, 0.35); }
+.yap-man-choice-button:checked { background-color: -st-accent-color; color: -st-accent-fg-color; }

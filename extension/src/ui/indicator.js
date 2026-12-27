@@ -5,6 +5,8 @@ import St from 'gi://St';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
+import {ChoiceMenuItem} from './choiceMenuItem.js';
+
 const STATES = ['idle', 'listening', 'working'];
 
 // Two letters need a bit more room than the usual 16.
@@ -33,7 +35,11 @@ export const Indicator = GObject.registerClass({
         this.menu.addMenuItem(this._handsFree);
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this._addSettingSwitch(settings, 'press-enter', 'Press Enter when hands-free');
-        this._addSettingSwitch(settings, 'tidy', 'Tidy up what I say');
+        this.menu.addMenuItem(new ChoiceMenuItem(settings, 'wording', 'Clean up', [
+            ['as-said', 'Off'],
+            ['tidy', 'Tidy'],
+            ['convey', 'Convey'],
+        ]));
         this.showState('idle', false);
     }
 

@@ -16,8 +16,15 @@ Yap Manager: self-hosted voice dictation for Linux. You ramble, it types.
   bottom of their window.
 - The YM icon in the top bar has switches for both. It turns red while it
   listens, and yellow while it works out the text.
+- **Clean up**, in the same menu, says what happens to your words:
 
-The recording goes to your own server, which turns it into text and tidies it up.
+  | | What you get |
+  |---|---|
+  | Off | Every word as you said it |
+  | Tidy | Your words, without the ums, false starts and repetition |
+  | Convey | What you meant: ramble as long as you like, and it writes the message |
+
+The recording goes to your own server, which turns it into text and cleans it up.
 
 ## Install
 

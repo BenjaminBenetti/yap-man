@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/BenjaminBenetti/yap-man/internal/audio"
+	"github.com/BenjaminBenetti/yap-man/internal/wording"
 )
 
 // maxReplyBytes bounds how much of a reply is read into memory.
@@ -29,16 +31,12 @@ func New(url, key string, httpClient *http.Client) *Client {
 	return &Client{url: strings.TrimRight(url, "/"), key: key, http: httpClient}
 }
 
-// Dictate returns the text spoken in pcm, tidied if clean is set.
-func (c *Client) Dictate(ctx context.Context, pcm []byte, clean bool) (string, error) {
+// Dictate returns the text spoken in pcm, in the given style.
+func (c *Client) Dictate(ctx context.Context, pcm []byte, style wording.Style) (string, error) {
 	var reply struct {
 		Text string `json:"text"`
 	}
-	path := "/v1/dictations"
-	if !clean {
-		path += "?clean=false"
-	}
-	err := c.post(ctx, path, pcm, &reply)
+	err := c.post(ctx, "/v1/dictations?style="+url.QueryEscape(string(style)), pcm, &reply)
 	return reply.Text, err
 }
 

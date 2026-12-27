@@ -100,7 +100,7 @@ export class Dictation {
      * @param {string} mode - hold or hands-free
      */
     _start(mode) {
-        this._engine.send({command: 'start', mode, raw: !this._settings.get_boolean('tidy')});
+        this._engine.send({command: 'start', mode, style: this._settings.get_string('wording')});
     }
 
     /**

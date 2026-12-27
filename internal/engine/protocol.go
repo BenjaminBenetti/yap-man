@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"io"
 	"sync"
+
+	"github.com/BenjaminBenetti/yap-man/internal/wording"
 )
 
 // Mode is how a recording ends.
@@ -31,8 +33,8 @@ type Command struct {
 	Command string `json:"command"`
 	// Mode is for start.
 	Mode Mode `json:"mode,omitempty"`
-	// Raw asks for the text as recognized, without tidying. For start.
-	Raw bool `json:"raw,omitempty"`
+	// Style is how close the text stays to the words: tidy if left out. For start.
+	Style wording.Style `json:"style,omitempty"`
 }
 
 // State is what the engine is doing, for the desktop to show.

@@ -6,6 +6,7 @@ import (
 
 	"github.com/BenjaminBenetti/yap-man/internal/audio"
 	"github.com/BenjaminBenetti/yap-man/internal/turn"
+	"github.com/BenjaminBenetti/yap-man/internal/wording"
 )
 
 const (
@@ -33,7 +34,7 @@ type Recorder interface {
 
 // Server turns speech into text and judges whether a speaker is done.
 type Server interface {
-	Dictate(ctx context.Context, pcm []byte, clean bool) (string, error)
+	Dictate(ctx context.Context, pcm []byte, style wording.Style) (string, error)
 	TurnEnded(ctx context.Context, pcm []byte) (bool, error)
 	// Draft quickly returns the text in pcm as recognized.
 	Draft(ctx context.Context, pcm []byte) (string, error)
@@ -60,7 +61,7 @@ type Engine struct {
 // session is one recording, from start to stop.
 type session struct {
 	mode     Mode
-	raw      bool
+	style    wording.Style
 	stop     context.CancelFunc
 	pcm      []byte
 	turns    *turn.Segmenter
@@ -81,7 +82,7 @@ type job struct {
 	ctx    context.Context
 	drop   context.CancelFunc
 	pcm    []byte
-	raw    bool
+	style  wording.Style
 	submit bool
 	said   *utterance
 }
@@ -154,7 +155,7 @@ func (e *Engine) carryOut(ctx context.Context, command Command) {
 // start opens the microphone.
 func (e *Engine) start(ctx context.Context, command Command) {
 	recording, stop := context.WithCancel(ctx)
-	current := &session{mode: command.Mode, raw: command.Raw, stop: stop}
+	current := &session{mode: command.Mode, style: command.Style, stop: stop}
 	if command.Mode == HandsFree {
 		current.turns = turn.NewSegmenter(turn.DefaultTiming)
 	} else {
@@ -268,7 +269,7 @@ func (e *Engine) judge(ctx context.Context, from *session) {
 // finishTurn sends what was said in a turn, and listens for the next one.
 func (e *Engine) finishTurn(from *session) {
 	from.talking = false
-	sent := &job{pcm: from.turns.Finish(), raw: from.raw, submit: true, said: from.said}
+	sent := &job{pcm: from.turns.Finish(), style: from.style, submit: true, said: from.said}
 	from.said = nil
 	if e.submit(sent) {
 		from.sent = sent
@@ -308,7 +309,7 @@ func (e *Engine) finishHold(from *session) {
 		e.drop(from.said)
 		return
 	}
-	e.submit(&job{pcm: from.pcm, raw: from.raw, said: from.said})
+	e.submit(&job{pcm: from.pcm, style: from.style, said: from.said})
 }
 
 // end closes the microphone and drops the recording.
@@ -347,8 +348,8 @@ func (e *Engine) submit(next *job) bool {
 		e.pending++
 		next.said.final = true
 		e.showDraft(next.said)
-		if !next.raw {
-			// Tidying takes a while: show all of the words meanwhile.
+		if next.style != wording.AsSaid {
+			// Rewriting takes a while: show all of the words meanwhile.
 			e.ask(next.ctx, next.said, next.said.draft.Last(next.pcm))
 		}
 		return true
@@ -370,7 +371,7 @@ func (e *Engine) work(ctx context.Context) {
 		case next := <-e.jobs:
 			text, err := "", next.ctx.Err()
 			if err == nil {
-				text, err = e.server.Dictate(next.ctx, next.pcm, !next.raw)
+				text, err = e.server.Dictate(next.ctx, next.pcm, next.style)
 			}
 			e.send(ctx, func() { e.finished(next, text, err) })
 		}

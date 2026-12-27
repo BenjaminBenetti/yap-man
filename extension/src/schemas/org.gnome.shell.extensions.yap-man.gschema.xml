@@ -18,9 +18,15 @@
       <default>true</default>
       <summary>Press Enter after each text in hands-free mode</summary>
     </key>
-    <key name="tidy" type="b">
-      <default>true</default>
-      <summary>Remove filler words and false starts</summary>
+    <key name="wording" type="s">
+      <choices>
+        <choice value="as-said"/>
+        <choice value="tidy"/>
+        <choice value="convey"/>
+      </choices>
+      <default>'tidy'</default>
+      <summary>How close the text stays to what was said</summary>
+      <description>As said, without filler words, or only what was meant</description>
     </key>
   </schema>
 </schemalist>

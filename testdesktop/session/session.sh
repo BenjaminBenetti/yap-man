@@ -8,8 +8,12 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# Before the message bus starts, because the bus starts the apps.
+# Before the message bus starts, because the bus starts the apps and the service
+# that saves settings, and all of them have to agree on these.
 export PATH="$HERE/bin:$PATH"
+export XDG_RUNTIME_DIR=/tmp/yap-desktop/run
+install -d -m 700 "$XDG_RUNTIME_DIR"
+export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME NO_AT_BRIDGE=1
 
 case "${1:-}" in
   "")
@@ -22,9 +26,6 @@ case "${1:-}" in
     ;;
 esac
 
-export XDG_RUNTIME_DIR=/tmp/yap-desktop/run
-install -d -m 700 "$XDG_RUNTIME_DIR"
-export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=GNOME NO_AT_BRIDGE=1
 export PULSE_SERVER="unix:$XDG_RUNTIME_DIR/pulse/native"
 
 # wait_for retries a command for 15 seconds.
