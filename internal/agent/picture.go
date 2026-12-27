@@ -5,12 +5,23 @@ import (
 	"errors"
 	"image/jpeg"
 	"image/png"
+	"net/http"
 	"os"
+	"slices"
 	"sync"
 )
 
 // quality is how good the JPEG files are, up to 100. Small text stays readable.
 const quality = 85
+
+// How many files are shown as pictures at once, and how large each can be.
+const (
+	mostPictures   = 4
+	largestPicture = 10 << 20
+)
+
+// pictureTypes are the kinds of pictures that a model can see.
+var pictureTypes = []string{"image/png", "image/jpeg", "image/webp", "image/gif"}
 
 // picture is an image as Pi takes it.
 type picture struct {
@@ -63,4 +74,24 @@ func takePicture(path string) (*picture, error) {
 		return &picture{Type: "image", Data: smaller.Bytes(), MimeType: "image/jpeg"}, nil
 	}
 	return &picture{Type: "image", Data: data, MimeType: "image/png"}, nil
+}
+
+// readPictures returns those of the files that are pictures, and leaves them there.
+func readPictures(paths []string) []*picture {
+	var pictures []*picture
+	for _, path := range paths {
+		info, err := os.Stat(path)
+		if err != nil || info.Size() > largestPicture || len(pictures) == mostPictures {
+			continue
+		}
+		// Not everything with a path can be read, such as a folder.
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		if kind := http.DetectContentType(data); slices.Contains(pictureTypes, kind) {
+			pictures = append(pictures, &picture{Type: "image", Data: data, MimeType: kind})
+		}
+	}
+	return pictures
 }

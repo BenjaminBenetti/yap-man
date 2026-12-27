@@ -56,7 +56,7 @@ func TestToken(t *testing.T) {
 // TestProcess passes lines both ways, also long ones, and notices the end.
 func TestProcess(t *testing.T) {
 	home := fakePi(t, `read line; echo "$line"; printf '{"type": "%0200000d"}\n' 7`)
-	process, err := home.Start(context.Background(), t.TempDir(), io.Discard)
+	process, err := home.Start(context.Background(), Hands(nil, nil), t.TempDir(), io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestProcess(t *testing.T) {
 	if err := process.Close(); err != nil {
 		t.Error(err)
 	}
-	for _, name := range []string{"index.js", "instructions.md"} {
+	for _, name := range []string{"hands.js", "hands.md", "thinker.js", "thinker.md", "page.md"} {
 		if _, err := os.Stat(filepath.Join(home.extensionDir(), name)); err != nil {
 			t.Error(err)
 		}

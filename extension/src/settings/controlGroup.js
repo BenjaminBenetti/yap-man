@@ -1,42 +1,33 @@
 import Adw from 'gi://Adw';
-import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
 import Gtk from 'gi://Gtk';
 
 import {Account} from './account.js';
-import {ChoiceRow} from './choiceRow.js';
+import {ModelRows} from './modelRows.js';
 
-/** The part of the settings window about computer control: the account, the model and what it may use. */
+/** The part of the settings window about computer control: the account, and the model that talks to you. */
 export const ControlGroup = GObject.registerClass(
 class YapManControlGroup extends Adw.PreferencesGroup {
     /**
      * @param {Gio.Settings} settings - the extension's settings
+     * @param {Function} onModels - called with the models of the account when they are known, and
+     *     with none when there is no account
      */
-    _init(settings) {
+    _init(settings, onModels) {
         super._init({
             title: 'Computer control',
             description: 'Shift+Super+Space turns it on and off. While it is on, an agent does what you say: it sees ' +
-                'the screen, uses the mouse and the keyboard, and reads and writes files.',
+                'the screen and uses the mouse and the keyboard. A fast model works best here.',
         });
+        this._onModels = onModels;
         this._account = new Account();
         // Messages can hold characters that mean something in markup.
         this._status = new Adw.ActionRow({title: 'ChatGPT account', use_markup: false, subtitle: 'Checking…'});
         this._button = new Gtk.Button({valign: Gtk.Align.CENTER, visible: false});
         this._status.add_suffix(this._button);
-        this._model = new ChoiceRow(settings, 'agent-model', {title: 'Model'});
-        this._effort = new ChoiceRow(settings, 'agent-effort', {
-            title: 'Effort', subtitle: 'How hard it thinks. Less is faster.',
-        });
-        this._speed = new ChoiceRow(settings, 'agent-speed', {
-            title: 'Speed', subtitle: 'Faster uses up more of what your plan has. Not every model has every speed.',
-        });
-        this._shell = new Adw.SwitchRow({
-            title: 'Shell', subtitle: 'It can run commands. Counts from the next thing you say.',
-        });
-        settings.bind('agent-shell', this._shell, 'active', Gio.SettingsBindFlags.DEFAULT);
-        for (const row of [this._status, this._model, this._effort, this._speed, this._shell])
+        this._rows = new ModelRows(settings, 'agent');
+        for (const row of [this._status, ...this._rows.all])
             this.add(row);
-        this._model.connect('notify::selected', () => this._offerForModel());
         this._button.connect('clicked', () => this._press());
         this.connect('unrealize', () => this._account.cancel());
         this._load();
@@ -44,23 +35,16 @@ class YapManControlGroup extends Adw.PreferencesGroup {
 
     /** Shows the models of the account, or that there is none. */
     async _load() {
+        let models = [];
         try {
-            this._models = await this._account.loadModels();
+            models = await this._account.loadModels();
             this._show('Signed in', 'Sign out', () => this._signOut());
         } catch (error) {
-            this._models = [];
             const isKnown = error.message.startsWith('sign in');
             this._show(isKnown ? 'Not signed in' : error.message, 'Sign in', () => this._signIn());
         }
-        this._model.offer(this._models);
-        this._offerForModel();
-    }
-
-    /** Offers what the chosen model can do. */
-    _offerForModel() {
-        const model = this._models[this._model.selected];
-        this._effort.offer(model?.efforts ?? [], model?.effort);
-        this._speed.offer(model?.speeds ?? []);
+        this._rows.offer(models);
+        this._onModels(models);
     }
 
     /** Has the user sign in, and shows what they can choose from then. */

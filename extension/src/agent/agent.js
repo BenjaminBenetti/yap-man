@@ -5,6 +5,9 @@ import {runProgram} from '../engine/runProgram.js';
  * The agent that controls the computer: it is told what to do, and has it done.
  *
  *   prompt ─► agent ─► onAct ─► agent ─► onSay, onState(idle)
+ *               │ ▲
+ *               ▼ │ work that takes longer
+ *             thinker ─► onThinker
  */
 export class Agent {
     /**
@@ -16,17 +19,19 @@ export class Agent {
      *     promise of what came of it
      * @param {Function} options.onAnnotate - like onPresent, for notes beside things on the screen
      * @param {Function} options.onState - called with what it is doing: state, tool and label
+     * @param {Function} options.onThinker - the same, for the one that it hands work over to
      * @param {Function} options.onSay - called with all of what it is saying, so far
      * @param {Function} options.onError - called with a message for the user
      * @param {Function} options.onEnd - called when it cannot go on, with a message for the
      *     user and whether the settings can fix it
      */
-    constructor({settings, onAct, onPresent, onAnnotate, onState, onSay, onError, onEnd}) {
+    constructor({settings, onAct, onPresent, onAnnotate, onState, onThinker, onSay, onError, onEnd}) {
         this._settings = settings;
         this._onAct = onAct;
         this._onPresent = onPresent;
         this._onAnnotate = onAnnotate;
         this._onState = onState;
+        this._onThinker = onThinker;
         this._onSay = onSay;
         this._onError = onError;
         this._onEnd = onEnd;
@@ -47,10 +52,8 @@ export class Agent {
             command: 'prompt',
             text,
             screens,
-            model: this._settings.get_string('agent-model'),
-            effort: this._settings.get_string('agent-effort'),
-            speed: this._settings.get_string('agent-speed'),
-            shell: this._settings.get_boolean('agent-shell') ? 'on' : 'off',
+            ...this._chosenFor('agent'),
+            thinker: this._chosenForThinker(),
         });
     }
 
@@ -71,12 +74,38 @@ export class Agent {
     }
 
     /**
+     * @param {string} name - what the settings for one of the two begin with
+     * @returns {{model: string, effort: string, speed: string}} what was chosen for it
+     */
+    _chosenFor(name) {
+        const [model, effort, speed] = ['model', 'effort', 'speed']
+            .map(what => this._settings.get_string(`${name}-${what}`));
+        return {model, effort, speed};
+    }
+
+    /**
+     * @returns {object} what was chosen for the thinker. Until someone does, it has the same
+     *     model as the other one
+     */
+    _chosenForThinker() {
+        const chosen = this._chosenFor('thinker');
+        return {
+            ...chosen,
+            model: chosen.model || this._settings.get_string('agent-model'),
+            shell: this._settings.get_boolean('agent-shell') ? 'on' : 'off',
+        };
+    }
+
+    /**
      * @param {object} event - an event from the agent
      */
     _handle(event) {
         switch (event.event) {
         case 'state':
             this._onState(event);
+            break;
+        case 'thinker':
+            this._onThinker(event);
             break;
         case 'say':
             this._onSay(event.text);

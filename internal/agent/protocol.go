@@ -1,16 +1,25 @@
-// Package agent lets the desktop talk to Pi. It passes on what the user says,
-// and turns what Pi reports into the little that the desktop shows.
+// Package agent lets the desktop talk to two agents, and those to each other. Each
+// is a Pi with a model and tools of its own. The hands are quick: they talk to the
+// user and use the desktop. The thinker does what takes longer: it works with files,
+// commands, skills and MCP servers.
 //
-//	GNOME extension            yap-man                    Pi
+//	GNOME extension            yap-man                   two times Pi
 //	  prompt, stop,
-//	  new           ─────────►  Agent  ── commands ──►  model and tools
-//	  state, say    ◄─────────         ◄── events ────
-//	  act, present,
-//	  annotate      ◄─────────         ◄── request ───  a tool of ours
-//	  done          ─────────►         ── result ────►
+//	  new           ─────────►  Agent  ── commands ──►  hands
+//	  state, say    ◄─────────    │    ◄── events ────
+//	  act, present,               │
+//	  annotate      ◄─────────    │    ◄── request ───  a tool of theirs
+//	  done          ─────────►    │    ── result ────►
+//	                              │                     hands
+//	                              │     messages, files  ▲ │
+//	                              │                      │ ▼
+//	  thinker       ◄─────────    └─── ◄── events ────  thinker
 //
-// The desktop does what these tools ask for, because only GNOME itself can take
-// pictures of the screen, move the mouse and put something on top of the apps.
+// The desktop does what the tools of the hands ask for, because only GNOME itself can
+// take pictures of the screen, move the mouse and put something on top of the apps.
+//
+// Neither waits for the other: a message comes in like something that the user says.
+// The last words of the thinker are one too.
 package agent
 
 import (
@@ -27,7 +36,7 @@ type Choices struct {
 	Model  string `json:"model,omitempty"`
 	Effort string `json:"effort,omitempty"`
 	Speed  string `json:"speed,omitempty"`
-	// Shell is whether it can run commands: "on" or "off".
+	// Shell is whether it can run commands: "on" or "off". The hands never can.
 	Shell string `json:"shell,omitempty"`
 }
 
@@ -37,7 +46,9 @@ type Command struct {
 	Command string `json:"command"`
 	// Text is what the user said; with a prompt.
 	Text string `json:"text,omitempty"`
+	// Choices are those for the hands, and Thinker has those for the thinker.
 	Choices
+	Thinker Choices `json:"thinker"`
 	// Screens are what the user saw when they said it.
 	Screens Screens `json:"screens"`
 	// ID is that of the act, present or annotate event that is done.
@@ -64,7 +75,7 @@ type Result struct {
 	Screenshot string `json:"screenshot,omitempty"`
 }
 
-// State is what the agent is doing, for the desktop to show.
+// State is what an agent is doing, for the desktop to show.
 type State string
 
 // The states.
@@ -77,13 +88,14 @@ const (
 
 // Event is one line to the desktop.
 type Event struct {
-	// Event is "state", "say", "act", "present", "annotate" or "error".
+	// Event is "state" or "thinker" for what the hands or the thinker do now, or
+	// "say", "act", "present", "annotate" or "error".
 	Event string `json:"event"`
 	State State  `json:"state,omitempty"`
 	// Tool is what kind of tool is in use, and Label says what for.
 	Tool  Tool   `json:"tool,omitempty"`
 	Label string `json:"label,omitempty"`
-	// Text is all of what the agent is saying, so far.
+	// Text is all of what the hands are saying, so far.
 	Text string `json:"text,omitempty"`
 	// ID is for the done command, and Request is what the tool was given.
 	ID      string          `json:"id,omitempty"`

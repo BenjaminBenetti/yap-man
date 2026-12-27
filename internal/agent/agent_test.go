@@ -44,13 +44,19 @@ func (f *fakePi) Receive(event any) error {
 	return json.Unmarshal([]byte(line), event)
 }
 
-// desk is the desktop's side of an Agent, and Pi's.
+// newFakePi returns one that has not reported anything.
+func newFakePi() *fakePi {
+	return &fakePi{sent: make(chan map[string]any, 16), events: make(chan string)}
+}
+
+// desk is the desktop's side of an Agent, and that of the two Pis.
 type desk struct {
-	t        *testing.T
-	pi       *fakePi
-	commands chan Command
-	events   *json.Decoder
-	ended    chan error
+	t *testing.T
+	// pi is the one with the hands.
+	pi, thinker *fakePi
+	commands    chan Command
+	events      *json.Decoder
+	ended       chan error
 }
 
 // start runs an Agent between the test and the test.
@@ -59,7 +65,8 @@ func start(t *testing.T) *desk {
 	out, in := io.Pipe()
 	d := &desk{
 		t:        t,
-		pi:       &fakePi{sent: make(chan map[string]any, 16), events: make(chan string)},
+		pi:       newFakePi(),
+		thinker:  newFakePi(),
 		commands: make(chan Command),
 		events:   json.NewDecoder(out),
 		ended:    make(chan error, 1),
@@ -69,17 +76,23 @@ func start(t *testing.T) *desk {
 	// So that nothing waits forever for an event that does not come.
 	context.AfterFunc(ctx, func() { _ = out.Close() })
 	go func() {
-		d.ended <- New(d.pi, NewEmitter(in)).Run(ctx, d.commands)
+		d.ended <- New(d.pi, d.thinker, NewEmitter(in)).Run(ctx, d.commands)
 		_ = in.Close()
 	}()
 	return d
 }
 
-// sends checks what Pi is sent next, by the values of some of its fields.
+// sends checks what the hands are sent next, by the values of some of its fields.
 func (d *desk) sends(want map[string]any) map[string]any {
 	d.t.Helper()
+	return d.sendsTo(d.pi, want)
+}
+
+// sendsTo checks what one of them is sent next.
+func (d *desk) sendsTo(pi *fakePi, want map[string]any) map[string]any {
+	d.t.Helper()
 	select {
-	case got := <-d.pi.sent:
+	case got := <-pi.sent:
 		for key, value := range want {
 			if got[key] != value {
 				d.t.Fatalf("sent %v, want %v", got, want)
@@ -92,7 +105,7 @@ func (d *desk) sends(want map[string]any) map[string]any {
 	}
 }
 
-// sendsNothing checks that Pi is sent nothing for now.
+// sendsNothing checks that the hands are sent nothing for now.
 func (d *desk) sendsNothing() {
 	d.t.Helper()
 	select {
@@ -102,11 +115,17 @@ func (d *desk) sendsNothing() {
 	}
 }
 
-// happens has Pi report an event.
+// happens has the hands report an event.
 func (d *desk) happens(event string) {
 	d.t.Helper()
+	d.happensTo(d.pi, event)
+}
+
+// happensTo has one of them report an event.
+func (d *desk) happensTo(pi *fakePi, event string) {
+	d.t.Helper()
 	select {
-	case d.pi.events <- event:
+	case pi.events <- event:
 	case err := <-d.ended:
 		d.t.Fatalf("it ended before %s: %v", event, err)
 	}
@@ -194,10 +213,29 @@ func TestStop(t *testing.T) {
 		d.commands <- Command{Command: "prompt", Text: "Stop the music.", Choices: Choices{Model: "gpt-a"}}
 		d.sends(map[string]any{"type": "set_model"})
 		d.commands <- command
-		d.sends(map[string]any{"type": "clear_queue"})
-		d.sends(map[string]any{"type": "abort"})
+		for _, pi := range []*fakePi{d.pi, d.thinker} {
+			d.sendsTo(pi, map[string]any{"type": "clear_queue"})
+			d.sendsTo(pi, map[string]any{"type": "abort"})
+		}
 		d.happens(accepted)
 		d.sendsNothing()
+	}
+}
+
+// TestStopForgetsChoices chooses again after a stop came before Pi knew of it all.
+func TestStopForgetsChoices(t *testing.T) {
+	d := start(t)
+	prompt := Command{Command: "prompt", Text: "Hello.", Choices: Choices{Model: "gpt-a", Speed: "fast"}}
+	d.commands <- prompt
+	d.sends(map[string]any{"type": "set_model"})
+	d.commands <- Command{Command: "stop"}
+	d.sends(map[string]any{"type": "clear_queue"})
+	d.sends(map[string]any{"type": "abort"})
+	d.happens(accepted)
+	d.commands <- prompt
+	for _, want := range []map[string]any{{"type": "set_model"}, {"message": "/speed fast"}, {"message": "Hello."}} {
+		d.sends(want)
+		d.happens(accepted)
 	}
 }
 
@@ -215,9 +253,11 @@ func TestNewConversation(t *testing.T) {
 		d.happens(accepted)
 	}
 	d.commands <- Command{Command: "new"}
-	d.sends(map[string]any{"type": "clear_queue"})
-	d.sends(map[string]any{"type": "abort"})
-	d.sends(map[string]any{"type": "new_session"})
+	for _, pi := range []*fakePi{d.pi, d.thinker} {
+		d.sendsTo(pi, map[string]any{"type": "clear_queue"})
+		d.sendsTo(pi, map[string]any{"type": "abort"})
+		d.sendsTo(pi, map[string]any{"type": "new_session"})
+	}
 	d.commands <- Command{Command: "prompt", Text: "Hello.", Choices: choices}
 	d.sendsNothing()
 	go func() { d.pi.events <- renewed }()
@@ -389,10 +429,15 @@ func TestEnds(t *testing.T) {
 	if err := <-d.ended; err != nil {
 		t.Error(err)
 	}
-	d = start(t)
-	close(d.pi.events)
-	if err := <-d.ended; err == nil || !strings.Contains(err.Error(), "Pi ended") {
-		t.Errorf("got %v", err)
+	for _, first := range []func(*desk) *fakePi{
+		func(d *desk) *fakePi { return d.pi },
+		func(d *desk) *fakePi { return d.thinker },
+	} {
+		d = start(t)
+		close(first(d).events)
+		if err := <-d.ended; err == nil || !strings.Contains(err.Error(), "Pi ended") {
+			t.Errorf("got %v", err)
+		}
 	}
 }
 
@@ -409,6 +454,8 @@ func TestDescribe(t *testing.T) {
 		{"computer", `{"actions": [{"type": "keys", "keys": "ctrl+l"}]}`, Keys, "Pressing ctrl+l"},
 		{"computer", `{"actions": [{"type": "wait"}]}`, Wait, "Waiting"},
 		{"read", `{"path": "/home/ben/notes.txt"}`, Read, "Reading notes.txt"},
+		{"read", `{"path": "/home/ben/yap/skills/pdf/SKILL.md"}`, Read, "Using the skill pdf"},
+		{"message", `{"text": "Hi"}`, Talk, "Passing on a message"},
 		{"web_search", `{"query": "` + strings.Repeat("ä", 100) + `"}`, Web, "Searching the web: " + strings.Repeat("ä", 50) + "…"},
 		{"present", `{"html": "<h1>Hi</h1>"}`, Present, "Preparing a page"},
 		{"annotate", `{"notes": [{"html": "Hi", "x": 1, "y": 2}]}`, Notes, "Adding notes"},

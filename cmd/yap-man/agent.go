@@ -44,7 +44,7 @@ func executeAgent(command string, stdin io.Reader, stdout io.Writer) error {
 	case "models":
 		return listModels(ctx, home, stdout)
 	case "new":
-		return home.StartOver()
+		return home.StartOver(pi.Hands(nil, nil), pi.Thinker(""))
 	case "run":
 		return runAgent(ctx, home, stdin, stdout)
 	}
@@ -95,40 +95,65 @@ func runAgent(ctx context.Context, home pi.Home, stdin io.Reader, stdout io.Writ
 	return err
 }
 
-// connectAgent runs Pi and connects it to the extension.
+// connectAgent runs the two agents and connects them to the extension.
 func connectAgent(ctx context.Context, home pi.Home, stdin io.Reader, emitter *agent.Emitter) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	if _, err := home.Token(ctx); err != nil {
 		return err
 	}
-	dir, err := workFolder()
+	folders, err := makeFolders()
 	if err != nil {
 		return err
 	}
-	harness, err := home.Start(ctx, dir, os.Stderr)
+	servers, err := home.ConnectServers(folders.servers)
+	if err != nil {
+		// Everything else works without them.
+		emitter.Emit(agent.Event{Event: "error", Message: err.Error()})
+	}
+	skills, err := pi.Skills(folders.skills)
+	if err != nil {
+		return err
+	}
+	hands, err := home.Start(ctx, pi.Hands(skills, servers), folders.work, os.Stderr)
+	if err != nil {
+		return err
+	}
+	thinker, err := home.Start(ctx, pi.Thinker(folders.skills), folders.work, os.Stderr)
 	if err != nil {
 		return err
 	}
 	commands := make(chan agent.Command)
 	failed := make(chan error, 1)
 	go func() { failed <- agent.ReadCommands(stdin, commands) }()
-	if err := agent.New(harness, emitter).Run(ctx, commands); err != nil {
+	if err := agent.New(hands, thinker, emitter).Run(ctx, commands); err != nil {
 		return err
 	}
 	if ctx.Err() != nil {
 		return nil
 	}
-	return errors.Join(<-failed, harness.Close())
+	return errors.Join(<-failed, hands.Close(), thinker.Close())
 }
 
-// workFolder returns the folder that the agent starts in, and makes it if it is
-// not there: "yap" in the home folder, so that its files are not all over that.
-func workFolder() (string, error) {
+// folders are the ones that the user shares with the agents.
+type folders struct {
+	// work is where the agents start, and what they make goes there.
+	work string
+	// skills and servers are for the user to add to what the thinker can do.
+	skills, servers string
+}
+
+// makeFolders returns the folders, and makes those that are not there:
+//
+//	~/yap          so that files are not all over the home folder
+//	├── skills     one folder for each skill
+//	└── mcp        files with MCP servers
+func makeFolders() (folders, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", err
+		return folders{}, err
 	}
-	dir := filepath.Join(home, "yap")
-	return dir, os.MkdirAll(dir, 0o750)
+	work := filepath.Join(home, "yap")
+	made := folders{work: work, skills: filepath.Join(work, "skills"), servers: filepath.Join(work, "mcp")}
+	return made, errors.Join(os.MkdirAll(made.skills, 0o750), os.MkdirAll(made.servers, 0o750))
 }

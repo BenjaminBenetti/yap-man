@@ -8,6 +8,7 @@ import {ControlGroup} from './settings/controlGroup.js';
 import {LocalGroup} from './settings/localGroup.js';
 import {ServerGroup} from './settings/serverGroup.js';
 import {SpaceBarGroup} from './settings/spaceBarGroup.js';
+import {ThinkerGroup} from './settings/thinkerGroup.js';
 
 /** The settings window. GNOME runs it as a program of its own, apart from the extension. */
 export default class YapManPreferences extends ExtensionPreferences {
@@ -25,7 +26,9 @@ export default class YapManPreferences extends ExtensionPreferences {
         page.add(local);
         page.add(server);
         page.add(new SpaceBarGroup(this.getSettings()));
-        page.add(new ControlGroup(this.getSettings()));
+        const thinker = new ThinkerGroup(this.getSettings());
+        page.add(new ControlGroup(this.getSettings(), models => thinker.offer(models)));
+        page.add(thinker);
         window.set_default_size(600, 860);
         window.add(page);
     }

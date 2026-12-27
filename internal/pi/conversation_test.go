@@ -13,11 +13,12 @@ import (
 // TestConversation goes on with the last conversation until it is told to start over.
 func TestConversation(t *testing.T) {
 	home := fakePi(t, `read line`)
-	dir := []string{"--session-dir", home.conversationsDir()}
-	current := filepath.Join(home.conversationsDir(), currentFile)
+	hands, thinker := Hands(nil, nil), Thinker("")
+	dir := []string{"--session-dir", home.conversationsDir(hands)}
+	current := filepath.Join(home.conversationsDir(hands), currentFile)
 	check := func(when string, want []string) {
 		t.Helper()
-		got, err := home.conversation()
+		got, err := home.conversation(hands)
 		if err != nil || !slices.Equal(got, want) {
 			t.Errorf("%s: got %q, %v, want %q", when, got, err, want)
 		}
@@ -28,21 +29,25 @@ func TestConversation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := home.StartOver(); err != nil {
+	if err := home.StartOver(hands, thinker); err != nil {
 		t.Errorf("without any: %v", err)
 	}
 	check("the first time", dir)
-	if info, err := os.Stat(home.conversationsDir()); err != nil || info.Mode().Perm() != 0o700 {
+	if info, err := os.Stat(home.conversationsDir(hands)); err != nil || info.Mode().Perm() != 0o700 {
 		t.Errorf("others can read it: %v, %v", info, err)
 	}
 	write("01a2-b3\n")
 	check("later", append(slices.Clone(dir), "--session-id", "01a2-b3"))
-	if err := home.StartOver(); err != nil {
+	if err := home.StartOver(hands, thinker); err != nil {
 		t.Error(err)
 	}
 	check("after starting over", dir)
 	write("--help")
 	check("with a broken file", dir)
+	// The other one has its own.
+	if got, err := home.conversation(thinker); err != nil || got[1] == dir[1] || len(got) != 2 {
+		t.Errorf("the thinker: got %q, %v", got, err)
+	}
 }
 
 // TestStartArguments saves what is said, but not when Pi is only asked for its models.
@@ -62,8 +67,8 @@ func TestStartArguments(t *testing.T) {
 		_ = process.Close()
 		return got.Arguments
 	}
-	conversing := receive(home.Start(context.Background(), t.TempDir(), io.Discard))
-	asking := receive(home.start(context.Background(), t.TempDir(), io.Discard, "--no-session"))
+	conversing := receive(home.Start(context.Background(), Hands(nil, nil), t.TempDir(), io.Discard))
+	asking := receive(home.start(context.Background(), Hands(nil, nil), t.TempDir(), io.Discard, "--no-session"))
 	for _, tt := range []struct {
 		arguments, argument string
 		want                bool

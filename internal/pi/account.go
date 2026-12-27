@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 )
@@ -57,10 +58,12 @@ func (h Home) Token(ctx context.Context) (string, error) {
 	return string(bytes.TrimSpace(token)), nil
 }
 
-// command prepares running Pi with these arguments. It ends when yap-man does.
+// command prepares running Pi with these arguments. It ends when yap-man does. The
+// commands that it runs find it as pi, for what the thinker does with MCP servers.
 func (h Home) command(ctx context.Context, args ...string) *exec.Cmd {
 	command := exec.CommandContext(ctx, h.program(), append([]string{"--agent-dir", h.agentDir()}, args...)...)
-	command.Env = append(os.Environ(), "PI_SKIP_VERSION_CHECK=1")
+	path := filepath.Dir(h.program()) + string(os.PathListSeparator) + os.Getenv("PATH")
+	command.Env = append(os.Environ(), "PI_SKIP_VERSION_CHECK=1", "PATH="+path)
 	command.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
 	return command
 }

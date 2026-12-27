@@ -23,11 +23,15 @@ const (
 	Web     Tool = "web"
 	Present Tool = "present"
 	Notes   Tool = "annotate"
+	Talk    Tool = "talk"
 	Unknown Tool = "other"
 )
 
 // longestLabel is how many letters of a label there is room for.
 const longestLabel = 70
+
+// skillFile is what the file with the instructions of a skill is called.
+const skillFile = "SKILL.md"
 
 // describe says in a few words what a tool is being used for.
 func describe(name string, args json.RawMessage) (Tool, string) {
@@ -75,6 +79,9 @@ func describe(name string, args json.RawMessage) (Tool, string) {
 	case "bash":
 		return Shell, label("Running", given.Command)
 	case "read":
+		if file == skillFile {
+			return Read, label("Using the skill", filepath.Base(filepath.Dir(given.Path)))
+		}
 		return Read, label("Reading", file)
 	case "ls":
 		return Read, label("Looking in", file)
@@ -93,6 +100,8 @@ func describe(name string, args json.RawMessage) (Tool, string) {
 			return Notes, "Removing the notes"
 		}
 		return Notes, "Adding notes"
+	case "message":
+		return Talk, "Passing on a message"
 	case "new_conversation":
 		return Unknown, "Starting a new conversation"
 	case "codemode":

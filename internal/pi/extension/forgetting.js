@@ -22,8 +22,11 @@ const STAND_IN = /^\(Picture (\S+) was here\. It is gone\.\)$/;
  *   to the model:  gone ... gone │ on disk, up to 16 │ shown, 8 to 16
  *
  * @param {import("@earendil-works/pi-coding-agent").ExtensionAPI} pi - the harness
+ * @param {object} [options] - what else to do
+ * @param {boolean} [options.areFiles] - whether the pictures in what it is told are files from
+ *     the start, for a model that can work with files
  */
-export function registerForgetting(pi) {
+export function registerForgetting(pi, {areFiles = false} = {}) {
   const shelf = new Shelf(ON_DISK);
   const shown = new Map();
   const forget = () => {
@@ -36,6 +39,10 @@ export function registerForgetting(pi) {
     if (!mayHavePictures(message) || !message.content.some(part => part.type === "image"))
       return undefined;
     const content = message.content.map(part => part.type === "image" ? takeOut(part, shown) : part);
+    if (areFiles && message.role === "user") {
+      for (const [id, picture] of shown)
+        shelf.put(id, picture);
+    }
     return {message: {...message, content}};
   });
   pi.on("context", ({messages}) => {
@@ -46,7 +53,7 @@ export function registerForgetting(pi) {
       }
     }
     for (const message of messages.filter(mayHavePictures))
-      message.content = message.content.map(part => putBack(part, shown, shelf));
+      message.content = message.content.flatMap(part => putBack(part, shown, shelf));
     return {messages};
   });
 }
@@ -75,14 +82,14 @@ function takeOut(picture, shown) {
  * @param {object} part - a part of a message
  * @param {Map<string, object>} shown - the pictures to show
  * @param {Shelf} shelf - the pictures that are files
- * @returns {object} what the model gets in its place
+ * @returns {object[]} what the model gets in its place
  */
 function putBack(part, shown, shelf) {
   const [, id] = part.type === "text" && STAND_IN.exec(part.text) || [];
-  if (shown.has(id))
-    return shown.get(id);
   const path = shelf.find(id);
-  return path
-    ? {type: "text", text: `(An old picture was here. It was taken out to save room. To see it again, read ${path})`}
-    : part;
+  if (shown.has(id))
+    return [shown.get(id), ...path ? [{type: "text", text: `(This picture is also the file ${path})`}] : []];
+  return [path
+    ? {type: "text", text: `(An old picture was here. It was taken out to save room. It is still in the file ${path})`}
+    : part];
 }

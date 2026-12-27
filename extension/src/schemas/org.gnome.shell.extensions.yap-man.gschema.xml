@@ -38,7 +38,7 @@
     </key>
     <key name="agent-model" type="s">
       <default>''</default>
-      <summary>The OpenAI model that controls the computer</summary>
+      <summary>The OpenAI model that talks to you and controls the computer</summary>
       <description>Empty until someone has signed in, which chooses the first one</description>
     </key>
     <key name="agent-effort" type="s">
@@ -46,6 +46,19 @@
       <summary>How hard that model thinks</summary>
     </key>
     <key name="agent-speed" type="s">
+      <default>'standard'</default>
+      <summary>How fast it answers: standard, or a service tier of OpenAI</summary>
+    </key>
+    <key name="thinker-model" type="s">
+      <default>''</default>
+      <summary>The OpenAI model that does the work that takes longer</summary>
+      <description>Empty until someone has chosen one, which has it use the same as agent-model</description>
+    </key>
+    <key name="thinker-effort" type="s">
+      <default>'high'</default>
+      <summary>How hard that model thinks</summary>
+    </key>
+    <key name="thinker-speed" type="s">
       <default>'standard'</default>
       <summary>How fast it answers: standard, or a service tier of OpenAI</summary>
     </key>

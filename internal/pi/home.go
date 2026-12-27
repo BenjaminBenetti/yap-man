@@ -3,11 +3,13 @@
 //
 //	Install ─► the program       SignIn ─► the ChatGPT account
 //	                 └───► Start ◄──────────────┘
+//	                         └─► one Pi for each Role
 //
 // It is apart from a Pi that the user may have: it has its own settings and login.
 package pi
 
 import (
+	"bytes"
 	"embed"
 	"errors"
 	"os"
@@ -19,7 +21,7 @@ import (
 // ErrNotSetUp means that Pi cannot be used before the user has signed in.
 var ErrNotSetUp = errors.New("sign in with ChatGPT first, in the settings of Yap Man")
 
-// extension holds what yap-man adds to Pi, and what it tells the model.
+// extension holds what yap-man adds to Pi, and what it tells the models.
 //
 //go:embed extension
 var extension embed.FS
@@ -70,7 +72,12 @@ func (h Home) writeExtension() error {
 		if err != nil {
 			return err
 		}
-		if err := os.WriteFile(filepath.Join(h.extensionDir(), file.Name()), data, 0o600); err != nil {
+		path := filepath.Join(h.extensionDir(), file.Name())
+		// The other agent may just be reading it.
+		if there, err := os.ReadFile(path); err == nil && bytes.Equal(there, data) {
+			continue
+		}
+		if err := os.WriteFile(path, data, 0o600); err != nil {
 			return err
 		}
 	}

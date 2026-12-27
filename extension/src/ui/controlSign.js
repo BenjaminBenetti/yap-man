@@ -22,6 +22,7 @@ const DIMMED = 90;
 
 const LOGO_SIZE = 26;
 const ICON_SIZE = 18;
+const SMALL_ICON_SIZE = 14;
 
 /** What each thing it can be doing looks like: the color of the logo, an icon and words. */
 const LOOKS = {
@@ -47,7 +48,11 @@ const TOOLS = {
     web: 'web-browser-symbolic',
     present: 'x-office-presentation-symbolic',
     annotate: 'mail-flag-symbolic',
+    talk: 'mail-send-symbolic',
 };
+
+/** What the work in the background looks like while it uses no tool. */
+const BACKGROUND = {icon: 'content-loading-symbolic', label: 'Thinking'};
 
 /**
  * Shows at the top of the monitor that the computer is being controlled, what the
@@ -57,6 +62,7 @@ const TOOLS = {
  *   ╭──────────────────────────────╮
  *   │ (YM)  ⌨  Typing              │
  *   │ I opened the page you wanted. │
+ *   │ >_  Running make test        │  what goes on in the background
  *   ╰──────────────────────────────╯
  */
 export const ControlSign = GObject.registerClass(
@@ -87,8 +93,16 @@ class YapManControlSign extends St.BoxLayout {
             line_wrap_mode: Pango.WrapMode.WORD_CHAR,
             ellipsize: Pango.EllipsizeMode.NONE,
         });
+        this._background = new St.BoxLayout({
+            style_class: 'yap-man-control-background', x_align: Clutter.ActorAlign.CENTER, visible: false,
+        });
+        this._backgroundIcon = new St.Icon({icon_size: SMALL_ICON_SIZE, y_align: Clutter.ActorAlign.CENTER});
+        this._backgroundLabel = new St.Label({y_align: Clutter.ActorAlign.CENTER});
+        this._background.add_child(this._backgroundIcon);
+        this._background.add_child(this._backgroundLabel);
         this.add_child(row);
         this.add_child(this._answer);
+        this.add_child(this._background);
         this._look = null;
         this._monitor = -1;
         overlay.add(this);
@@ -121,6 +135,17 @@ class YapManControlSign extends St.BoxLayout {
         }
         this._appear();
         this._place();
+    }
+
+    /**
+     * Shows work that goes on beside the rest, the next time that the state is shown.
+     *
+     * @param {object} work - what is being done: state, tool and label
+     */
+    showBackground({state, tool, label}) {
+        this._background.visible = state !== 'idle';
+        this._backgroundIcon.icon_name = TOOLS[tool] ?? BACKGROUND.icon;
+        this._backgroundLabel.text = label ?? BACKGROUND.label;
     }
 
     /**

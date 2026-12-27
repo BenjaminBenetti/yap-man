@@ -7,13 +7,8 @@ import (
 	"errors"
 	"io"
 	"os/exec"
-	"path/filepath"
 	"sync"
 )
-
-// tools are those of Pi that are not on by themselves. The ones of the
-// extension, and read, bash, edit and write, are.
-const tools = "+grep,+find,+ls,+codemode"
 
 // Process is a running Pi, which is sent commands and reports events. Both are
 // in docs/rpc.md and docs/json.md, which come with Pi.
@@ -25,27 +20,22 @@ type Process struct {
 	input io.WriteCloser
 }
 
-// Start runs Pi in the folder dir, and goes on with the last conversation. What
-// goes wrong in it is written to log.
-func (h Home) Start(ctx context.Context, dir string, log io.Writer) (*Process, error) {
-	conversation, err := h.conversation()
+// Start runs Pi in the folder dir with a role, and goes on with the last conversation
+// that it had in that one. What goes wrong in it is written to log.
+func (h Home) Start(ctx context.Context, role Role, dir string, log io.Writer) (*Process, error) {
+	conversation, err := h.conversation(role)
 	if err != nil {
 		return nil, err
 	}
-	return h.start(ctx, dir, log, conversation...)
+	return h.start(ctx, role, dir, log, conversation...)
 }
 
 // start runs Pi with args, which say what to do with the conversation.
-func (h Home) start(ctx context.Context, dir string, log io.Writer, args ...string) (*Process, error) {
+func (h Home) start(ctx context.Context, role Role, dir string, log io.Writer, args ...string) (*Process, error) {
 	if err := h.writeExtension(); err != nil {
 		return nil, err
 	}
-	command := h.command(ctx, append(args, "--mode", "rpc",
-		// Only what yap-man brings, not what happens to be in the folder.
-		"--no-context-files", "--no-skills", "--no-prompt-templates", "--no-approve", "--no-mcp",
-		"--extension", filepath.Join(h.extensionDir(), "index.js"),
-		"--system-prompt", filepath.Join(h.extensionDir(), "instructions.md"),
-		"--tools", tools)...)
+	command := h.command(ctx, append(args, role.commandLine(h.extensionDir())...)...)
 	command.Dir = dir
 	command.Stderr = log
 	input, err := command.StdinPipe()

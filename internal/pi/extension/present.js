@@ -1,19 +1,18 @@
+import {readFile} from "node:fs/promises";
+import {homedir} from "node:os";
 import {Type} from "typebox";
 
 import {askDesktop} from "./desktop.js";
+import {PAGE} from "./page.js";
 
 /** What the request for yap-man is called. See internal/agent. */
 const REQUEST = "yap-man:present";
 
 const DESCRIPTION = `Shows the person an HTML page on a sheet of glass in the middle of their screen. Use it when what they want to know is easier to see than to read in one or two sentences: a comparison, a table, steps, a chart, a timeline, pictures, a small calculator.
 
-- html is a whole page or only what goes in its body. Scripts, styles, animations and libraries from a CDN work.
-- It is clear glass, and that is the background: leave html and body transparent. It is dark or light, depending on what is behind it, and the text and the colors below change with it. So never set white, black or gray yourself: use var(--text) and var(--dim). Plain HTML looks good by itself: headings, tables, lists, code, buttons and figures are styled to match.
-- Ready to use: class "card" (a lighter pane), "grid" (cards side by side), "big" (a large number), "dim" (less important text), and the colors var(--text), var(--accent), var(--red), var(--yellow), var(--green), var(--blue), var(--dim).
-- The sheet is as high as the page and scrolls if it does not fit, so do not use vh units. width is in pixels; 760 if left out.
-- Local pictures work with file:// addresses. The page cannot read files, so put data in the page itself.
-- Links open in the person's browser.
-- Showing something else replaces what is there. It stays until the person or close_presentation closes it, and it covers the apps behind it: close it before you go on using them.`;
+Give either html, or the file with a page that the thinker made. Showing something else replaces what is there. It stays until the person or close_presentation closes it, and it covers the apps behind it: close it before you go on using them.
+
+${PAGE}`;
 
 /**
  * Lets the model show things that take more than a sentence.
@@ -33,14 +32,18 @@ export function registerPresent(pi) {
     label: "Present",
     description: DESCRIPTION,
     parameters: Type.Object({
-      html: Type.String({description: "The page"}),
+      html: Type.Optional(Type.String({description: "The page"})),
+      file: Type.Optional(Type.String({description: "The whole path of a file with the page, instead of html"})),
       width: Type.Optional(Type.Number({description: "How wide the sheet is, in pixels"})),
     }),
     executionMode: "sequential",
 
     /** Shows it. */
-    async execute(_id, {html, width}, signal, _onUpdate, ctx) {
-      return ask(ctx, {html, width}, signal);
+    async execute(_id, {html, file, width}, signal, _onUpdate, ctx) {
+      const page = file ? await readFile(file.replace(/^~(?=\/)/, homedir()), "utf8") : html;
+      if (!page)
+        throw new Error("There is nothing to show: give html or file.");
+      return ask(ctx, {html: page, width}, signal);
     },
   });
   pi.registerTool({

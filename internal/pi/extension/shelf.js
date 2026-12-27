@@ -20,7 +20,7 @@ export class Shelf {
   }
 
   /**
-   * Keeps a picture, unless it was put here before.
+   * Keeps a picture, unless it was put here before, also if it was thrown away since.
    *
    * @param {string} id - which picture it is
    * @param {{data: string, mimeType: string}} picture - what is on it, as base64

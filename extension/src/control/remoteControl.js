@@ -13,6 +13,8 @@ const ANSWER_MS = 30000;
 const WORDS_IN_TEXT = 2;
 const WORDS_IN_DRAFT = 4;
 
+const IDLE = {state: 'idle'};
+
 /**
  * @param {string} text - what someone said
  * @returns {number} how many words that is
@@ -26,6 +28,9 @@ function countWords(text) {
  * computer, and not to the focused app.
  *
  *   turn on ─► listening ─► hear ─► thinking, using... ─► answer ─► listening ─► turn off
+ *
+ * The agent hands work that takes longer over to another one, the thinker. The sign says
+ * below the rest what that one does.
  *
  * The sign makes room for a small mark while there is nothing to show: when nobody is
  * heard, and after a while without a word over a full-screen window.
@@ -55,7 +60,8 @@ export class RemoteControl {
         this._onFailure = onFailure;
         this._isOn = false;
         this._isListening = false;
-        this._agentState = {state: 'idle'};
+        this._agentState = IDLE;
+        this._thinkerState = IDLE;
         this._answerTimer = 0;
         this._hasAnswer = false;
         this._quiet = new QuietWatch(
@@ -71,6 +77,10 @@ export class RemoteControl {
             },
             onAnnotate: request => annotator.annotate(request),
             onState: state => this._showAgent(state),
+            onThinker: state => {
+                this._thinkerState = state;
+                this._show();
+            },
             onSay: text => this._say(text),
             onError: message => this._say(message, true),
             onEnd: (message, needsSettings) => {
@@ -109,13 +119,15 @@ export class RemoteControl {
             return;
         this._isOn = on;
         this._dropAnswer();
-        this._agentState = {state: 'idle'};
+        this._agentState = IDLE;
+        this._thinkerState = IDLE;
         this._isListening = false;
         this._screens = null;
         if (on) {
             this._agent.start();
             this._sign.say('');
             this._sign.setMuted(false);
+            this._sign.showBackground(IDLE);
             this._sign.showState('starting');
             this._quiet.start();
         } else {
@@ -254,10 +266,13 @@ export class RemoteControl {
     }
 
     /**
-     * @returns {boolean} whether there is nothing to show but that it is on
+     * @returns {boolean} whether there is nothing to show but that it is on. Work in the
+     *     background is something to show, but not worth being in the way of a video
      */
     _isAside() {
-        return this._agentState.state === 'idle' && !this._hasAnswer && (!this._isListening || this._quiet.isQuiet);
+        if (this._agentState.state !== 'idle' || this._hasAnswer)
+            return false;
+        return this._quiet.isQuiet || !this._isListening && this._thinkerState.state === 'idle';
     }
 
     /** Shows the whole sign for a while longer, or again, as someone talks to it. */
@@ -280,6 +295,7 @@ export class RemoteControl {
             this._sign.say('');
         const {state, tool, label} = this._agentState;
         this._sign.setMuted(!this._isListening);
+        this._sign.showBackground(this._thinkerState);
         if (state === 'idle')
             this._sign.showState(this._isListening ? 'listening' : 'muted');
         else

@@ -123,16 +123,25 @@ OpenAI, as text.
 
 "Open the browser and look up the weather." "Click the second one." "Put that in
 a file on my desktop." While computer control is on, what you say is not typed
-but goes to an agent. It sees the screen, uses the mouse and the keyboard, opens
-apps, searches the web, runs commands, and reads and writes files.
+but goes to two agents, which work as one:
+
+| | What it does | Best with |
+|---|---|---|
+| Computer control | Talks to you, sees the screen, uses the mouse and the keyboard, opens apps, looks things up on the web | A fast model |
+| Thinking agent | Runs commands, reads and writes files, writes code, does research, uses your skills and MCP servers | A smart model |
+
+You talk to the first one. It hands over what takes longer, with your exact words
+and, if it matters, the picture of your screen. You can go on talking meanwhile, and
+it tells you when there is a result.
 
 Sign in with your ChatGPT account under **Computer control** in the settings. The
-first time, that downloads the agent, [Pi](https://pi.dev). Then choose the model,
-how hard it thinks and how fast it runs, from what your account has.
+first time, that downloads the program that runs them, [Pi](https://pi.dev). Then
+choose for each the model, how hard it thinks and how fast it runs, from what your
+account has.
 
 - **The YM sign at the top of the screen** is there while it is on, and says what
   the agent is doing: listening, thinking, or using a tool. Its answers show up
-  there too.
+  there too, and below them what the thinking agent is doing in the background.
 - **It sees what you see.** Pictures of all your monitors go along with
   everything you say, so "that one" is enough.
 - **It can show you things**: a page on a sheet of glass in the middle of the
@@ -141,7 +150,7 @@ how hard it thinks and how fast it runs, from what your account has.
 - **It can point at things**: small notes beside what they are about, to explain
   an app or teach you a game. They stay until it changes them or you click them.
 - **Go on talking while it works**, and it takes that into account. Say "stop",
-  and it stops.
+  and both agents stop.
 - **Super+Space** mutes the microphone and unmutes it. The agent goes on with its
   work meanwhile. Once there is nothing to show, only a small, faint logo with a
   slash stays in the top left corner.
@@ -162,12 +171,32 @@ said and done in words, and never the pictures of your screen. Delete that folde
 to be rid of them all.
 
 Turn off **Shell** in the settings if it should not run commands. It still has the
-screen, the keyboard and the mouse then, so this is no lock: it is told not to use
-a terminal window instead, but nothing keeps it from doing so.
+screen, the keyboard, the mouse and your files then, so this is no lock: it is told
+not to use a terminal window instead, but nothing keeps it from doing so.
 
-The agent can do whatever you can do on your computer, without asking first. What
-you say to it and pictures of your screen go to OpenAI, and what is on the screen
-may mislead it, so keep an eye on it.
+### Skills and MCP servers
+
+The thinking agent can learn more. Put these into the folder `yap` in your home
+folder, or ask it to do that for you. They count from the next time that you turn
+computer control on.
+
+- **Skills** go into `yap/skills`, as folders with a file `SKILL.md`: instructions
+  for a kind of work, in the [usual form](https://agentskills.io).
+- **MCP servers** connect it to other services. They go into `yap/mcp`, in files that
+  end with `.json`, one for each:
+
+  ```json
+  {"mcpServers": {"tickets": {"command": "npx", "args": ["-y", "some-mcp-server"]}}}
+  ```
+
+  or, for one on the web, `{"mcpServers": {"tickets": {"url": "https://example.com/mcp"}}}`.
+  If it wants you to sign in, ask the agent to do that: it opens your browser.
+
+Only add what you trust: both can do whatever you can do on your computer.
+
+The agents can do whatever you can do on your computer, without asking first. What
+you say to them, pictures of your screen and what they read in files go to OpenAI, and
+what is on the screen may mislead them, so keep an eye on them.
 
 Pages and notes need WebKitGTK 6.0, which most GNOME desktops have: the package is
 called `webkitgtk6.0` on Fedora and `gir1.2-webkit-6.0` on Debian and Ubuntu.
@@ -193,9 +222,10 @@ the key.
 - `cmd/yap-man`: the desktop app, which comes with the extension. `yap-man
   engine` records and has the server or Local AI turn that into text, `yap-man
   local` downloads the models for the latter, and `yap-man agent` runs Pi for
-  computer control.
+  computer control: once for each of the two agents. See `internal/agent` for how
+  they talk to each other.
 - `extension/`: the GNOME Shell extension: keys, typing, the words as they are
-  said, the top bar, the settings window, and the hands and eyes of the agent.
+  said, the top bar, the settings window, and the hands and eyes of the agents.
 - `cmd/yap-server`: receives recordings and returns text. Runs in a container
   and needs two addresses: a transcription API and a chat API, both
   OpenAI-compatible.

@@ -51,17 +51,24 @@ func TestRun(t *testing.T) {
 	}
 }
 
-// TestWorkFolder makes the folder the first time, and keeps what is in it.
-func TestWorkFolder(t *testing.T) {
+// TestMakeFolders makes the folders the first time, and keeps what is in them.
+func TestMakeFolders(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	want := folders{
+		work:    filepath.Join(home, "yap"),
+		skills:  filepath.Join(home, "yap", "skills"),
+		servers: filepath.Join(home, "yap", "mcp"),
+	}
 	for range 2 {
-		dir, err := workFolder()
-		if err != nil || dir != filepath.Join(home, "yap") {
-			t.Fatalf("got %q, %v", dir, err)
+		got, err := makeFolders()
+		if err != nil || got != want {
+			t.Fatalf("got %q, %v", got, err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, "notes"), nil, 0o600); err != nil {
-			t.Error(err)
+		for _, dir := range []string{got.work, got.skills, got.servers} {
+			if err := os.WriteFile(filepath.Join(dir, "notes"), nil, 0o600); err != nil {
+				t.Error(err)
+			}
 		}
 	}
 }
