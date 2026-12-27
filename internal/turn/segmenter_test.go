@@ -73,6 +73,29 @@ func TestEndsWithoutHelp(t *testing.T) {
 	expect(t, "long quiet", events, want...)
 }
 
+// TestPaced checks that a slower pace moves the end of a turn, and a faster one
+// also has it wonder earlier.
+func TestPaced(t *testing.T) {
+	const ms = time.Millisecond
+	tests := []struct {
+		pace          float64
+		pause, giveUp time.Duration
+	}{
+		{1, DefaultTiming.Pause, DefaultTiming.GiveUp},
+		{2, 600 * ms, 12 * time.Second},
+		{0.75, 450 * ms, 4500 * ms},
+		{0.4, shortestPause, 2400 * ms},
+	}
+	for _, tt := range tests {
+		got := DefaultTiming.Paced(tt.pace)
+		want := DefaultTiming
+		want.Pause, want.GiveUp = tt.pause, tt.giveUp
+		if got != want {
+			t.Errorf("Paced(%v) = %+v, want %+v", tt.pace, got, want)
+		}
+	}
+}
+
 // TestLongestTurn checks that a turn cannot grow without bound.
 func TestLongestTurn(t *testing.T) {
 	timing := DefaultTiming

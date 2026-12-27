@@ -47,6 +47,22 @@ var DefaultTiming = Timing{
 	Longest: 5 * time.Minute,
 }
 
+// shortestPause is the least quiet that says something: there is some in a word too.
+const shortestPause = 300 * time.Millisecond
+
+// Paced returns the timing for someone who takes pace times as long as usual over a
+// pause. More than usual only moves the end, as wondering earlier does no harm.
+func (t Timing) Paced(pace float64) Timing {
+	t.Pause = max(scale(t.Pause, min(pace, 1)), shortestPause)
+	t.GiveUp = scale(t.GiveUp, pace)
+	return t
+}
+
+// scale returns factor times d.
+func scale(d time.Duration, factor float64) time.Duration {
+	return time.Duration(float64(d) * factor)
+}
+
 // Loudness is judged against the background noise. Speech has to stand out from
 // it to start a turn, and to fall back near it to count as quiet.
 const (
@@ -71,6 +87,12 @@ type Segmenter struct {
 // NewSegmenter returns a Segmenter that waits for someone to talk.
 func NewSegmenter(timing Timing) *Segmenter {
 	return &Segmenter{timing: timing}
+}
+
+// SetTiming changes the timing, also of the turn in progress.
+func (s *Segmenter) SetTiming(timing Timing) {
+	s.timing = timing
+	s.asked = int(s.quiet / timing.Pause)
 }
 
 // Feed adds a short piece of audio, about 20 ms, and reports what it meant.

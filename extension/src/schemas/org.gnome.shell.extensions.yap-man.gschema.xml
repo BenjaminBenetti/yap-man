@@ -18,6 +18,12 @@
       <default>true</default>
       <summary>Press Enter after each text in hands-free mode</summary>
     </key>
+    <key name="pace" type="d">
+      <range min="0.4" max="2"/>
+      <default>1</default>
+      <summary>How long to wait after a pause before submitting, in hands-free mode and computer control</summary>
+      <description>1 is as long as usual, 2 is twice that</description>
+    </key>
     <key name="wording" type="s">
       <choices>
         <choice value="as-said"/>

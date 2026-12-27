@@ -13,6 +13,8 @@ export class Dictation {
     /**
      * @param {object} options - where to report to
      * @param {Function} options.getWording - tells how close the text stays to what is said
+     * @param {Function} options.getPace - tells how long to wait for more after a pause in
+     *     hands-free mode, where 1 is as long as usual
      * @param {Function} options.onText - called with a text and whether to press Enter
      * @param {Function} options.onDraft - called with the number of something that is being
      *     said, the words so far, and whether nothing more will be said
@@ -23,8 +25,9 @@ export class Dictation {
      * @param {Function} options.onState - called with the state and whether hands-free is on
      * @param {Function} options.onError - called with a message for the user
      */
-    constructor({getWording, onText, onDraft, onDraftEnd, onEdited, onEditFailed, onLevel, onState, onError}) {
+    constructor({getWording, getPace, onText, onDraft, onDraftEnd, onEdited, onEditFailed, onLevel, onState, onError}) {
         this._getWording = getWording;
+        this._getPace = getPace;
         this._onText = onText;
         this._onDraft = onDraft;
         this._onDraftEnd = onDraftEnd;
@@ -128,6 +131,12 @@ export class Dictation {
         this._onState(this._state, on);
     }
 
+    /** Waits as long after a pause as getPace says now. */
+    followPace() {
+        if (this._handsFree)
+            this._engine.send({command: 'pace', pace: this._getPace()});
+    }
+
     /** Stops listening and drops everything that was said and has not become a text yet. */
     cancel() {
         this._engine.send({command: 'cancel'});
@@ -150,7 +159,7 @@ export class Dictation {
      * @param {string} mode - hold or hands-free
      */
     _start(mode) {
-        this._engine.send({command: 'start', mode, style: this._getWording()});
+        this._engine.send({command: 'start', mode, style: this._getWording(), pace: this._getPace()});
     }
 
     /**

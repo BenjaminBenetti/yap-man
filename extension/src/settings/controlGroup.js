@@ -16,8 +16,8 @@ class YapManControlGroup extends Adw.PreferencesGroup {
     _init(settings, onModels) {
         super._init({
             title: 'Computer control',
-            description: 'Shift+Super+Space turns it on and off. While it is on, an agent does what you say: it sees ' +
-                'the screen and uses the mouse and the keyboard. A fast model works best here.',
+            description: 'While it is on, an agent does what you say: it sees the screen and uses the mouse and the ' +
+                'keyboard. A fast model works best here.',
         });
         this._onModels = onModels;
         this._account = new Account();

@@ -23,6 +23,11 @@ your own server, or on the computer that you talk to.
   turns red while it listens, and yellow while it works out the text.
 - **Shift+Super+Space** turns computer control on and off: an agent does what you
   say. See [below](#computer-control).
+- **Other keys?** Click a shortcut under **Shortcuts** in the settings and press the
+  new ones. It says so if they are used for something else already.
+- **Too fast or too slow for you?** The **Submit delay** in the settings is how long
+  hands-free mode and computer control wait after you stop talking, from quick to
+  relaxed. If what you said sounds unfinished, they always wait longer.
 - **Clean up**, in the same menu, says what happens to your words:
 
   | | What you get |
@@ -54,8 +59,8 @@ Then click the YM icon in the top bar and open **Settings**. Either turn on
 **Local AI**, or enter the address of your [server](#server) and its API key.
 "Save and test" says whether they work.
 
-Super+Space switches keyboard layouts in GNOME by default. Yap Man takes it over;
-layouts can be given another key in GNOME's keyboard settings.
+Super+Space switches keyboard layouts in GNOME by default. Yap Man takes it over.
+Either give it other keys, or give layouts others in GNOME's keyboard settings.
 
 ```
 desktop (yap-man) ──audio──► server: speech to text → cleanup
@@ -163,7 +168,8 @@ account has.
   a restart. To start with a clean slate, say "new conversation", or choose **New
   conversation** in the menu of the YM icon.
 - **Take your time.** It waits until you have been quiet for a few seconds, so
-  you can think in the middle of a sentence. "Stop" does not wait.
+  you can think in the middle of a sentence. How long is up to the **Submit delay**
+  in the settings. "Stop" does not wait.
 
 The files it makes go to the folder `yap` in your home folder, unless you say where.
 Conversations are kept in `~/.local/share/yap-man/agent/conversations`: what was

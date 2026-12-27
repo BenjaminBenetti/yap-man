@@ -26,10 +26,12 @@ const (
 	noiseQuiet = 300 * time.Millisecond
 	// longestDoubt is how long a text waits for whether a sound is talking.
 	longestDoubt = 2 * time.Second
-	// patience is how long it has to be quiet before a text that is not rewritten
-	// is handed over. Rewriting takes seconds, in which people can go on after a
-	// pause; without it the text would be gone before they do.
+	// patience is how long it usually has to be quiet before a text is handed over,
+	// so that people can go on after a pause. The pace makes it longer or shorter.
 	patience = 2500 * time.Millisecond
+	// rewriting is how much less that is for a text that is rewritten. With the usual
+	// pace, the server takes longer than what is left, so nothing waits needlessly.
+	rewriting = 1500 * time.Millisecond
 	// joinable is the longest turn that what is said next is still added to. It
 	// leaves room below the longest turn, or talk without end would never be sent.
 	joinable = 4 * time.Minute
@@ -77,11 +79,14 @@ type Engine struct {
 
 // session is one recording, from start to stop.
 type session struct {
-	mode     Mode
-	style    wording.Style
-	stop     context.CancelFunc
-	pcm      []byte
-	turns    *turn.Segmenter
+	mode  Mode
+	style wording.Style
+	stop  context.CancelFunc
+	pcm   []byte
+	turns *turn.Segmenter
+	// pace is how long to wait for more after a pause in hands-free mode, compared to
+	// usual.
+	pace     float64
 	ending   turn.Ending
 	talking  bool
 	stopping bool
@@ -99,6 +104,24 @@ type session struct {
 	ready func()
 	// original is the text to change; nil unless that is the mode.
 	original *original
+}
+
+// setPace changes how long to wait for more after a pause: 1, or nothing, is as usual.
+func (s *session) setPace(pace float64) {
+	if pace <= 0 {
+		pace = 1
+	}
+	s.pace = pace
+	s.turns.SetTiming(turn.DefaultTiming.Paced(pace))
+}
+
+// patience returns how long it has to be quiet before a text is handed over.
+func (s *session) patience() time.Duration {
+	wait := time.Duration(float64(patience) * s.pace)
+	if s.style != wording.AsSaid {
+		wait -= rewriting
+	}
+	return wait
 }
 
 // job is one recording for the server to turn into text.
@@ -164,6 +187,10 @@ func (e *Engine) carryOut(ctx context.Context, command Command) {
 		if e.session != nil && e.session.original != nil {
 			e.session.original.set(command.Text)
 		}
+	case "pace":
+		if e.session != nil && e.session.mode == HandsFree {
+			e.session.setPace(command.Pace)
+		}
 	case "stop":
 		if e.session != nil {
 			e.stopSoon(ctx, e.session)
@@ -200,6 +227,9 @@ func (e *Engine) start(ctx context.Context, command Command) {
 		current.turns = turn.NewSegmenter(turn.DefaultTiming)
 	} else {
 		current.said = e.open()
+	}
+	if command.Mode == HandsFree {
+		current.setPace(command.Pace)
 	}
 	e.session = current
 	go func() {
@@ -372,8 +402,8 @@ func (e *Engine) finishTurn(from *session) {
 	}
 	from.talking = false
 	sent := &job{style: from.style, submit: from.mode == HandsFree, said: from.said, original: from.original}
-	if from.mode == HandsFree && sent.style == wording.AsSaid {
-		sent.due = time.Now().Add(patience - from.turns.Quiet())
+	if from.mode == HandsFree {
+		sent.due = time.Now().Add(from.patience() - from.turns.Quiet())
 	}
 	sent.pcm = from.turns.Finish()
 	from.said = nil

@@ -623,6 +623,56 @@ func TestHandsFreePatience(t *testing.T) {
 	}
 }
 
+// TestPace checks how long it is quiet before a text is handed over, for people who
+// talk quickly or take their time.
+func TestPace(t *testing.T) {
+	const ms = time.Millisecond
+	tests := []struct {
+		name  string
+		style wording.Style
+		// pace is what it starts with, and later what it is changed to while listening.
+		pace, later float64
+		// ended is whether what was said sounds finished.
+		ended bool
+		want  time.Duration
+	}{
+		{"to the agent, as usual", wording.AsSaid, 0, 0, true, 2500 * ms},
+		{"to the agent, quick", wording.AsSaid, 0.4, 0, true, 1000 * ms},
+		{"to the agent, relaxed", wording.AsSaid, 2, 0, true, 5000 * ms},
+		{"rewritten, as usual", wording.Tidy, 1, 0, true, 1000 * ms},
+		{"rewritten, quick", wording.Tidy, 0.4, 0, true, 300 * ms},
+		{"rewritten, relaxed", wording.Tidy, 2, 0, true, 3500 * ms},
+		{"changed while listening", wording.AsSaid, 1, 2, true, 5000 * ms},
+		{"unfinished, as usual", wording.AsSaid, 1, 0, false, 6000 * ms},
+		{"unfinished, quick", wording.AsSaid, 0.4, 0, false, 2400 * ms},
+		{"unfinished, relaxed", wording.Tidy, 2, 0, false, 12000 * ms},
+	}
+	for _, tt := range tests {
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t, &fakeServer{ended: tt.ended})
+			r.commands <- Command{Command: "start", Mode: HandsFree, Style: tt.style, Pace: tt.pace}
+			r.expect(Event{Event: "state", State: Listening})
+			if tt.later > 0 {
+				r.commands <- Command{Command: "pace", Pace: tt.later}
+			}
+			r.say(noise(0, time.Second))
+			r.say(talking(time.Second))
+			for quiet := time.Duration(0); ; quiet += 100 * ms {
+				if len(r.events) > 0 {
+					if diff := (quiet - tt.want).Abs(); diff > 100*ms {
+						t.Errorf("%s: a text after %v, want %v", tt.name, quiet, tt.want)
+					}
+					return
+				}
+				if quiet > 15*time.Second {
+					t.Fatalf("%s: no text", tt.name)
+				}
+				r.say(noise(0, 100*ms))
+			}
+		})
+	}
+}
+
 // TestHandsFreePatienceNoise checks that a cup does not hurry a text that waits,
 // and does not hold it up for long either.
 func TestHandsFreePatienceNoise(t *testing.T) {

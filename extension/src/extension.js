@@ -1,6 +1,3 @@
-import Meta from 'gi://Meta';
-import Shell from 'gi://Shell';
-
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
@@ -14,12 +11,12 @@ import {AppText} from './input/appText.js';
 import {Clipboard} from './input/clipboard.js';
 import {isTerminal} from './input/focusedApp.js';
 import {HoldKey} from './input/holdKey.js';
-import {takeFromLayouts} from './input/shortcut.js';
 import {SpaceEraser} from './input/spaceEraser.js';
 import {TextBox} from './input/textBox.js';
 import {Typist} from './input/typist.js';
 import {VirtualKeyboard} from './input/virtualKeyboard.js';
 import {Presenter} from './present/presenter.js';
+import {Shortcuts} from './shortcuts/shortcuts.js';
 import {ControlMark} from './ui/controlMark.js';
 import {ControlSign} from './ui/controlSign.js';
 import {DraftView} from './ui/draftView.js';
@@ -27,10 +24,6 @@ import {Flight} from './ui/flight.js';
 import {Indicator} from './ui/indicator.js';
 import {Overlay} from './ui/overlay.js';
 import {Ripple} from './ui/ripple.js';
-
-const HANDS_FREE_SHORTCUT = 'hands-free-shortcut';
-const CONTROL_SHORTCUT = 'control-shortcut';
-const EDIT_SHORTCUT = 'edit-shortcut';
 
 /** Connects the keys, the engine, the text and the top bar. */
 export default class YapManExtension extends Extension {
@@ -47,6 +40,7 @@ export default class YapManExtension extends Extension {
         this._dictation = new Dictation({
             // The agent needs no clean text, and has it sooner without.
             getWording: () => this._control.isOn ? 'as-said' : this._settings.get_string('wording'),
+            getPace: () => this._settings.get_double('pace'),
             onText: (text, submit) => this._take(text, submit),
             onDraft: (id, text, isFinal) => {
                 this._control.follow(text, isFinal);
@@ -74,10 +68,12 @@ export default class YapManExtension extends Extension {
         this._indicator.connect('settings-requested', () => this.openPreferences());
         Main.panel.addToStatusArea(this.uuid, this._indicator);
 
-        this._addShortcut(HANDS_FREE_SHORTCUT, () => this._toggleHandsFree());
-        this._addShortcut(CONTROL_SHORTCUT, () => this._control.toggle());
-        this._addShortcut(EDIT_SHORTCUT, () => this._toggleEdit());
+        this._shortcuts = new Shortcuts(this._settings);
+        this._shortcuts.add('hands-free-shortcut', () => this._toggleHandsFree());
+        this._shortcuts.add('control-shortcut', () => this._control.toggle());
+        this._shortcuts.add('edit-shortcut', () => this._toggleEdit());
         this._settings.connectObject(
+            'changed::pace', () => this._dictation.followPace(),
             'changed::hold-to-talk', () => this._watchSpaceBar(),
             'changed::hold-spaces', () => this._watchSpaceBar(), this);
         this._watchSpaceBar();
@@ -86,9 +82,8 @@ export default class YapManExtension extends Extension {
     /** Turns Yap Man off: at logout, and when the screen locks. */
     disable() {
         this._settings.disconnectObject(this);
-        Main.wm.removeKeybinding(HANDS_FREE_SHORTCUT);
-        Main.wm.removeKeybinding(CONTROL_SHORTCUT);
-        Main.wm.removeKeybinding(EDIT_SHORTCUT);
+        this._shortcuts.destroy();
+        this._shortcuts = null;
         this._holdKey?.disable();
         this._holdKey = null;
         this._control.destroy();
@@ -197,16 +192,6 @@ export default class YapManExtension extends Extension {
             Main.notify('Yap Man', 'Tell the computer what to change, or turn computer control off first.');
         else
             this._editMode.toggle();
-    }
-
-    /**
-     * @param {string} name - the setting with the keys
-     * @param {Function} act - what they do
-     */
-    _addShortcut(name, act) {
-        takeFromLayouts(this._settings.get_strv(name));
-        Main.wm.addKeybinding(name, this._settings, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
-            Shell.ActionMode.NORMAL, act);
     }
 
     /** Watches the space bar, or stops watching it, as the settings say. */
