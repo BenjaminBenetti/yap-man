@@ -113,8 +113,13 @@ how hard it thinks and how fast it runs, from what your account has.
   an app or teach you a game. They stay until it changes them or you click them.
 - **Go on talking while it works**, and it takes that into account. Say "stop",
   and it stops.
-- **Super+Space** mutes the microphone and unmutes it; the sign shows a slash
-  through the logo. The agent goes on with its work meanwhile.
+- **Super+Space** mutes the microphone and unmutes it. The agent goes on with its
+  work meanwhile. Once there is nothing to show, only a small, faint logo with a
+  slash stays in the top left corner.
+- **It gets out of the way of a video.** After 20 seconds without a word, the sign
+  over a full-screen window shrinks to that small logo too. It comes back when you
+  say something of two words or more. Mute it if the video plays through speakers,
+  or the agent takes what is said in there for yours.
 - **Shift+Super+Space** ends it at once, whatever it is doing.
 - **It remembers.** The next time goes on with the same conversation, also after
   a restart. To start with a clean slate, say "new conversation", or choose **New

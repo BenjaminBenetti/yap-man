@@ -1,15 +1,34 @@
 import GLib from 'gi://GLib';
 
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
 import {Agent} from '../agent/agent.js';
+import {QuietWatch} from './quietWatch.js';
 
 // How long an answer stays, for it to be read.
 const ANSWER_MS = 30000;
+
+// How many words it takes to be noticed while it is out of the way. A noise can sound
+// like a word or two at first, so it takes more until a text is finished.
+const WORDS_IN_TEXT = 2;
+const WORDS_IN_DRAFT = 4;
+
+/**
+ * @param {string} text - what someone said
+ * @returns {number} how many words that is
+ */
+function countWords(text) {
+    return text.split(/\s+/).filter(Boolean).length;
+}
 
 /**
  * Computer control: while it is on, what is said goes to an agent that uses the
  * computer, and not to the focused app.
  *
  *   turn on ─► listening ─► hear ─► thinking, using... ─► answer ─► listening ─► turn off
+ *
+ * The sign makes room for a small mark while there is nothing to show: when nobody is
+ * heard, and after a while without a word over a full-screen window.
  */
 export class RemoteControl {
     /**
@@ -19,16 +38,18 @@ export class RemoteControl {
      * @param {Presenter} options.presenter - shows pages that the agent wrote
      * @param {Annotator} options.annotator - shows notes beside things on the screen
      * @param {ControlSign} options.sign - shows what goes on
+     * @param {ControlMark} options.mark - shows that it is on, when nothing goes on
      * @param {Function} options.onToggle - called when it was turned on or off
      * @param {Function} options.onNotice - called with something to tell the user while it is off
      * @param {Function} options.onFailure - called when it cannot go on, with a message for
      *     the user and whether the settings can fix it
      */
-    constructor({settings, computer, presenter, annotator, sign, onToggle, onNotice, onFailure}) {
+    constructor({settings, computer, presenter, annotator, sign, mark, onToggle, onNotice, onFailure}) {
         this._computer = computer;
         this._presenter = presenter;
         this._annotator = annotator;
         this._sign = sign;
+        this._mark = mark;
         this._onToggle = onToggle;
         this._onNotice = onNotice;
         this._onFailure = onFailure;
@@ -36,6 +57,9 @@ export class RemoteControl {
         this._isListening = false;
         this._agentState = {state: 'idle'};
         this._answerTimer = 0;
+        this._hasAnswer = false;
+        this._quiet = new QuietWatch(
+            () => Main.layoutManager.monitors[sign.monitor]?.inFullscreen ?? false, () => this._show());
         this._agent = new Agent({
             settings,
             onAct: request => computer.perform(request),
@@ -48,7 +72,7 @@ export class RemoteControl {
             onAnnotate: request => annotator.annotate(request),
             onState: state => this._showAgent(state),
             onSay: text => this._say(text),
-            onError: message => this._sign.say(message, true),
+            onError: message => this._say(message, true),
             onEnd: (message, needsSettings) => {
                 this.set(false);
                 this._onFailure(message, needsSettings);
@@ -61,6 +85,14 @@ export class RemoteControl {
      */
     get isOn() {
         return this._isOn;
+    }
+
+    /**
+     * @returns {boolean} whether it is out of the way until someone clearly talks to it. A
+     *     sound may come from what is being watched.
+     */
+    get isWaitingForWords() {
+        return this._isOn && this._isListening && this._isAside();
     }
 
     /** Turns it on or off. */
@@ -76,20 +108,24 @@ export class RemoteControl {
         if (on === this._isOn)
             return;
         this._isOn = on;
-        this._stopTimer();
+        this._dropAnswer();
         this._agentState = {state: 'idle'};
+        this._isListening = false;
         this._screens = null;
         if (on) {
             this._agent.start();
             this._sign.say('');
             this._sign.setMuted(false);
             this._sign.showState('starting');
+            this._quiet.start();
         } else {
+            this._quiet.stop();
             this._agent.stop();
             this._computer.stop();
             this._annotator.stop();
             this._presenter.stop();
             this._sign.dismiss();
+            this._mark.dismiss();
         }
         this._onToggle(on);
     }
@@ -106,14 +142,17 @@ export class RemoteControl {
     }
 
     /**
-     * Looks at the screens as soon as someone is done talking, because it takes a
-     * while until the text is there.
+     * Follows what is being said. Looks at the screens as soon as someone is done talking,
+     * because it takes a while until the text is there.
      *
-     * @param {boolean} isDone - whether they are, or go on talking
+     * @param {string} words - what they said so far
+     * @param {boolean} isDone - whether they are done, or go on talking
      */
-    expect(isDone) {
+    follow(words, isDone) {
         if (!this._isOn)
             return;
+        if (countWords(words) >= WORDS_IN_DRAFT)
+            this._comeBack();
         if (!isDone)
             this._screens = null;
         else
@@ -124,8 +163,11 @@ export class RemoteControl {
      * @param {string} text - what the user said
      */
     async hear(text) {
-        this._stopTimer();
-        this._sign.say('');
+        if (this.isWaitingForWords && countWords(text) < WORDS_IN_TEXT)
+            return;
+        this._dropAnswer();
+        this._quiet.touch();
+        this._show();
         const looking = this._screens ?? this._look();
         this._screens = null;
         const screens = await looking;
@@ -141,21 +183,20 @@ export class RemoteControl {
      * @param {boolean} isListening - whether anything that is said is heard
      */
     setListening(isListening) {
-        const isMuting = this._isListening && !isListening;
-        this._isListening = isListening;
-        if (!this._isOn)
+        if (!this._isOn || isListening === this._isListening)
             return;
+        this._isListening = isListening;
+        this._quiet.touch();
         // Someone who mutes it wants less to look at. The next answer shows again.
-        if (isMuting && this._agentState.state === 'idle') {
-            this._stopTimer();
-            this._sign.say('');
-        }
+        if (!isListening && this._agentState.state === 'idle')
+            this._dropAnswer();
         this._show();
     }
 
     /** Stops everything. */
     destroy() {
         this._stopTimer();
+        this._quiet.stop();
         this._isOn = false;
         this._agent.stop();
     }
@@ -182,6 +223,7 @@ export class RemoteControl {
      */
     _showAgent(state) {
         this._agentState = state;
+        this._quiet.touch();
         this._stopTimer();
         // What was still to do on the screen was for something that is over.
         if (state.state === 'idle') {
@@ -193,16 +235,49 @@ export class RemoteControl {
 
     /**
      * @param {string} text - what the agent says
+     * @param {boolean} [isError] - whether it is about something that went wrong
      */
-    _say(text) {
-        this._sign.say(text);
+    _say(text, isError = false) {
+        this._sign.say(text, isError);
+        this._hasAnswer = text !== '';
         // It can also say something while it does nothing.
-        if (this._agentState.state === 'idle')
+        if (this._agentState.state === 'idle') {
             this._startTimer();
+            this._show();
+        }
+    }
+
+    /** Has the answer go the next time that something is shown, or fade away with the sign. */
+    _dropAnswer() {
+        this._stopTimer();
+        this._hasAnswer = false;
+    }
+
+    /**
+     * @returns {boolean} whether there is nothing to show but that it is on
+     */
+    _isAside() {
+        return this._agentState.state === 'idle' && !this._hasAnswer && (!this._isListening || this._quiet.isQuiet);
+    }
+
+    /** Shows the whole sign for a while longer, or again, as someone talks to it. */
+    _comeBack() {
+        const wasQuiet = this._quiet.isQuiet;
+        this._quiet.touch();
+        if (wasQuiet)
+            this._show();
     }
 
     /** Shows what the agent does, or if it does nothing, whether it listens. */
     _show() {
+        if (this._isAside()) {
+            this._sign.dismiss(true);
+            this._mark.appear(this._sign.monitor, !this._isListening);
+            return;
+        }
+        this._mark.dismiss();
+        if (!this._hasAnswer)
+            this._sign.say('');
         const {state, tool, label} = this._agentState;
         this._sign.setMuted(!this._isListening);
         if (state === 'idle')
@@ -216,7 +291,8 @@ export class RemoteControl {
         this._stopTimer();
         this._answerTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ANSWER_MS, () => {
             this._answerTimer = 0;
-            this._sign.say('');
+            this._dropAnswer();
+            this._show();
             return GLib.SOURCE_REMOVE;
         });
     }

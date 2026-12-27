@@ -36,8 +36,13 @@
 .yap-man-control-tool, .yap-man-control .yap-man-muted { color: rgba(255, 255, 255, 0.88); }
 .yap-man-control-answer { padding: 8px 2px 2px; font-size: 1.1em; }
 .yap-man-control-error { color: #ff8585; }
+.yap-man-control-mark { icon-shadow: 0 0 2px rgba(0, 0, 0, 0.6); }
+.yap-man-control-mark.yap-man-muted { color: #ffffff; }
 .yap-man-light { color: #17171c; text-shadow: 0 0 3px rgba(255, 255, 255, 0.5); }
 .yap-man-light .yap-man-control-row { icon-shadow: none; }
+.yap-man-control-mark.yap-man-light { icon-shadow: none; }
+.yap-man-control-mark.yap-man-light.yap-man-muted { color: #17171c; }
+.yap-man-control-mark.yap-man-light.yap-man-listening { color: #d3232a; }
 .yap-man-light .yap-man-listening { color: #d3232a; }
 .yap-man-light .yap-man-working { color: #a56400; }
 .yap-man-light.yap-man-control .yap-man-muted { color: rgba(20, 20, 28, 0.72); }

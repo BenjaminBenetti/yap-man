@@ -16,6 +16,7 @@ const MARGIN = 14;
 const RADIUS = 26;
 
 const FADE_MS = 160;
+const SLOW_FADE_MS = 500;
 const PULSE_MS = 700;
 const DIMMED = 90;
 
@@ -89,8 +90,16 @@ class YapManControlSign extends St.BoxLayout {
         this.add_child(row);
         this.add_child(this._answer);
         this._look = null;
+        this._monitor = -1;
         overlay.add(this);
         new Glass(allWindows(), {radius: RADIUS}).follow(this, overlay.actor);
+    }
+
+    /**
+     * @returns {number} the monitor that it is on, or was on last
+     */
+    get monitor() {
+        return this._monitor;
     }
 
     /**
@@ -131,17 +140,24 @@ class YapManControlSign extends St.BoxLayout {
         this._answer.visible = text !== '';
         // Without this it can keep the size of the words before.
         this._answer.clutter_text.queue_relayout();
-        this._place();
+        if (this.visible)
+            this._place();
     }
 
-    /** Fades away. */
-    dismiss() {
+    /**
+     * Fades away.
+     *
+     * @param {boolean} [isSlow] - whether nobody asked for it, so that it should not catch the eye
+     */
+    dismiss(isSlow = false) {
+        if (!this.visible)
+            return;
         this._isLeaving = true;
         this._pulse(false);
         this._look = null;
         this.ease({
             opacity: 0,
-            duration: FADE_MS,
+            duration: isSlow ? SLOW_FADE_MS : FADE_MS,
             mode: Clutter.AnimationMode.EASE_OUT_QUAD,
             onComplete: () => {
                 this.hide();
@@ -162,7 +178,8 @@ class YapManControlSign extends St.BoxLayout {
 
     /** Moves to the top of the monitor in use, in the middle. */
     _place() {
-        const area = Main.layoutManager.getWorkAreaForMonitor(monitorInUse());
+        this._monitor = monitorInUse();
+        const area = Main.layoutManager.getWorkAreaForMonitor(this._monitor);
         const [, width] = this.get_preferred_width(-1);
         this.set_position(Math.round(area.x + (area.width - width) / 2), area.y + MARGIN);
     }

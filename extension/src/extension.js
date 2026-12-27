@@ -17,6 +17,7 @@ import {SpaceEraser} from './input/spaceEraser.js';
 import {Typist} from './input/typist.js';
 import {VirtualKeyboard} from './input/virtualKeyboard.js';
 import {Presenter} from './present/presenter.js';
+import {ControlMark} from './ui/controlMark.js';
 import {ControlSign} from './ui/controlSign.js';
 import {DraftView} from './ui/draftView.js';
 import {Indicator} from './ui/indicator.js';
@@ -42,8 +43,9 @@ export default class YapManExtension extends Extension {
             getWording: () => this._control.isOn ? 'as-said' : this._settings.get_string('wording'),
             onText: (text, submit) => this._take(text, submit),
             onDraft: (id, text, isFinal) => {
-                this._view.setDraft(id, text, isFinal);
-                this._control.expect(isFinal);
+                this._control.follow(text, isFinal);
+                if (!this._control.isWaitingForWords)
+                    this._view.setDraft(id, text, isFinal);
             },
             onDraftEnd: id => this._view.removeDraft(id),
             onLevel: level => this._view.hear(level),
@@ -84,6 +86,8 @@ export default class YapManExtension extends Extension {
         this._ripple = null;
         this._sign.destroy();
         this._sign = null;
+        this._mark.destroy();
+        this._mark = null;
         this._dictation.destroy();
         this._dictation = null;
         this._typist.destroy();
@@ -102,8 +106,9 @@ export default class YapManExtension extends Extension {
 
     /** Prepares computer control, which stays off for now. */
     _enableControl() {
-        this._sign = new ControlSign(this._overlay,
-            `${this.path}/icons/yap-man-symbolic.svg`, `${this.path}/icons/yap-man-muted-symbolic.svg`);
+        const logos = ['yap-man-symbolic', 'yap-man-muted-symbolic'].map(name => `${this.path}/icons/${name}.svg`);
+        this._sign = new ControlSign(this._overlay, ...logos);
+        this._mark = new ControlMark(this._overlay, ...logos);
         this._ripple = new Ripple(this._overlay);
         const screen = new Screen(this._overlay.actor);
         this._computer = new Computer({
@@ -121,6 +126,7 @@ export default class YapManExtension extends Extension {
             presenter: this._presenter,
             annotator: this._annotator,
             sign: this._sign,
+            mark: this._mark,
             onToggle: on => {
                 // What was being said was for whoever listened before.
                 this._dictation.cancel();
