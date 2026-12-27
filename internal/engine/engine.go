@@ -19,6 +19,9 @@ const (
 	longestHold = 10 * time.Minute
 	// levelEvery is how many pieces of audio there are to each level event.
 	levelEvery = 3
+	// joinable is the longest turn that what is said next is still added to. It
+	// leaves room below the longest turn, or talk without end would never be sent.
+	joinable = 4 * time.Minute
 	// backlog is how many texts can be waiting for the server.
 	backlog = 32
 )
@@ -42,7 +45,7 @@ type Engine struct {
 	emitter  *Emitter
 
 	inbox   chan func()
-	jobs    chan job
+	jobs    chan *job
 	session *session
 	pending int
 	state   State
@@ -64,11 +67,14 @@ type session struct {
 	pieces   int
 	// turnID tells a late judgement about an earlier pause from a current one.
 	turnID int
+	// sent is the last turn while its text has not arrived.
+	sent *job
 }
 
 // job is one recording for the server to turn into text.
 type job struct {
 	ctx    context.Context
+	drop   context.CancelFunc
 	pcm    []byte
 	raw    bool
 	submit bool
@@ -81,7 +87,7 @@ func New(recorder Recorder, server Server, emitter *Emitter) *Engine {
 		server:   server,
 		emitter:  emitter,
 		inbox:    make(chan func(), 64),
-		jobs:     make(chan job, backlog),
+		jobs:     make(chan *job, backlog),
 	}
 }
 
@@ -182,6 +188,7 @@ func (e *Engine) hear(ctx context.Context, from *session, pcm []byte) {
 func (e *Engine) hearTurn(ctx context.Context, from *session, pcm []byte) {
 	switch from.turns.Feed(pcm) {
 	case turn.Started:
+		e.takeBack(from)
 		from.talking = true
 		from.turnID++
 	case turn.Paused:
@@ -190,6 +197,21 @@ func (e *Engine) hearTurn(ctx context.Context, from *session, pcm []byte) {
 		e.finishTurn(from)
 	case turn.Nothing:
 	}
+}
+
+// takeBack makes the last turn part of the one that just began, if its text has
+// not arrived yet: they only paused, and went on with what they were saying.
+//
+//	"with the flooring" ─ pause ─► sent ─┐ dropped
+//	                    "and maybe the roof" ─► both, as one text
+func (e *Engine) takeBack(from *session) {
+	sent := from.sent
+	from.sent = nil
+	if sent == nil || sent.ctx.Err() != nil || audio.Duration(sent.pcm) > joinable {
+		return
+	}
+	sent.drop()
+	from.turns.Continue(sent.pcm)
 }
 
 // judge asks the server whether the pause is the end of the turn. If the server
@@ -221,7 +243,10 @@ func (e *Engine) judge(ctx context.Context, from *session) {
 // finishTurn sends what was said in a turn, and listens for the next one.
 func (e *Engine) finishTurn(from *session) {
 	from.talking = false
-	e.submit(job{pcm: from.turns.Finish(), raw: from.raw, submit: true})
+	sent := &job{pcm: from.turns.Finish(), raw: from.raw, submit: true}
+	if e.submit(sent) {
+		from.sent = sent
+	}
 }
 
 // stopSoon ends a recording; in hold mode, once the last word is over.
@@ -251,7 +276,7 @@ func (e *Engine) stopSoon(ctx context.Context, from *session) {
 // finishHold sends what was said while the key was held.
 func (e *Engine) finishHold(from *session) {
 	e.end()
-	e.submit(job{pcm: from.pcm, raw: from.raw})
+	e.submit(&job{pcm: from.pcm, raw: from.raw})
 }
 
 // end closes the microphone and drops the recording.
@@ -278,17 +303,20 @@ func (e *Engine) microphoneFailed(from *session, err error) {
 	e.finishHold(from)
 }
 
-// submit queues a recording for the server.
-func (e *Engine) submit(next job) {
+// submit queues a recording for the server, and reports whether it did.
+func (e *Engine) submit(next *job) bool {
 	if audio.Duration(next.pcm) < shortest {
-		return
+		return false
 	}
-	next.ctx = e.jobsCtx
+	next.ctx, next.drop = context.WithCancel(e.jobsCtx)
 	select {
 	case e.jobs <- next:
 		e.pending++
+		return true
 	default:
+		next.drop()
 		e.emitter.Emit(Event{Event: "error", Message: "the server cannot keep up, so the last thing you said was dropped"})
+		return false
 	}
 }
 
@@ -310,8 +338,12 @@ func (e *Engine) work(ctx context.Context) {
 }
 
 // finished hands over the text of one recording.
-func (e *Engine) finished(done job, text string, err error) {
+func (e *Engine) finished(done *job, text string, err error) {
+	defer done.drop()
 	e.pending--
+	if e.session != nil && e.session.sent == done {
+		e.session.sent = nil
+	}
 	switch {
 	case done.ctx.Err() != nil:
 	case err != nil:

@@ -4,6 +4,7 @@ package turn
 
 import (
 	"math"
+	"slices"
 	"time"
 
 	"github.com/BenjaminBenetti/yap-man/internal/audio"
@@ -90,6 +91,11 @@ func (s *Segmenter) Turn() []byte {
 // Quiet returns how long it has been quiet at the end of the turn.
 func (s *Segmenter) Quiet() time.Duration {
 	return s.quiet
+}
+
+// Continue puts audio from before in front of the turn in progress.
+func (s *Segmenter) Continue(before []byte) {
+	s.turn = slices.Concat(before, s.turn)
 }
 
 // Finish ends the turn, returns its audio and waits for the next one.

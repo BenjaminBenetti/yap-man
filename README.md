@@ -7,7 +7,8 @@ Yap Manager: self-hosted voice dictation for Linux. You ramble, it types.
 - **Hold the space bar and talk.** Let go, and the text goes into whatever has
   keyboard focus. A tap is still a space.
 - **Super+Space** turns hands-free mode on and off: talk, and when you are done
-  the text is typed and Enter is pressed.
+  the text is typed and Enter is pressed. If you go on before the text is there,
+  it all becomes one text.
 - The YM icon in the top bar has switches for both. It turns red while it
   listens, and yellow while it works out the text.
 

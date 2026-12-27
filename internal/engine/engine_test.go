@@ -156,6 +156,15 @@ func (r *rig) start(mode Mode) {
 	r.expect(Event{Event: "state", State: Listening})
 }
 
+// wordGap is the quiet in each second of talking.
+const wordGap = 200 * time.Millisecond
+
+// talking returns sound with gaps between the words, for a number of seconds.
+func talking(d time.Duration) []byte {
+	second := append(noise(0, wordGap), noise(40, time.Second-wordGap)...)
+	return bytes.Repeat(second, int(d/time.Second))
+}
+
 // noise returns sound with some variation, like a voice or a room.
 func noise(level byte, d time.Duration) []byte {
 	random := rand.New(rand.NewPCG(3, 4))
@@ -230,6 +239,43 @@ func TestHandsFree(t *testing.T) {
 	r.commands <- Command{Command: "stop"}
 	r.expect(Event{Event: "state", State: Idle})
 	r.expectNothing()
+}
+
+// TestHandsFreeGoesOn checks that talking again before the text is there makes
+// one text of it all, unless the turn before was very long.
+func TestHandsFreeGoesOn(t *testing.T) {
+	const pause, gap = 600 * time.Millisecond, 100 * time.Millisecond
+	// What a turn has from before: talking begins with a gap, and is noticed late.
+	lead := turn.DefaultTiming.Preroll - turn.DefaultTiming.Onset - wordGap
+	tests := []struct {
+		name  string
+		first time.Duration
+		want  []time.Duration
+	}{
+		{"a sentence", time.Second, []time.Duration{lead + 2*(time.Second+pause) + gap}},
+		{"a long story", joinable, []time.Duration{lead + joinable + pause, gap + time.Second + pause}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newRig(t, &fakeServer{ended: true, release: make(chan struct{})})
+			r.start(HandsFree)
+			r.say(noise(0, time.Second))
+			for _, talk := range []time.Duration{tt.first, time.Second} {
+				r.say(append(talking(talk), noise(0, pause)...))
+				r.say(noise(0, gap)) // the server has judged the pause
+			}
+			close(r.server.release)
+			for i := range tt.want {
+				r.expect(Event{Event: "text", Text: "text " + string(rune('1'+i)), Submit: true})
+			}
+			r.expectNothing()
+			for i, got := range r.server.got {
+				if diff := (got - tt.want[i]).Abs(); diff > 50*time.Millisecond {
+					t.Errorf("text %d is of %v, want about %v", i+1, got, tt.want[i])
+				}
+			}
+		})
+	}
 }
 
 // TestHandsFreeThinking checks that a pause in the middle of a turn, or one the
