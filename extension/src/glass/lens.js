@@ -2,12 +2,13 @@ import Cogl from 'gi://Cogl';
 import GObject from 'gi://GObject';
 import Shell from 'gi://Shell';
 
-// All sizes are in pixels.
+// All sizes are in pixels of the stage. A monitor with a scale has smaller ones: glass_pixel.
 const DECLARATIONS = `
 uniform sampler2D glass_behind;
 uniform vec2 glass_size;
 uniform float glass_margin;
 uniform float glass_radius;
+uniform float glass_pixel;
 uniform float glass_thickness;
 uniform float glass_light;
 
@@ -58,14 +59,14 @@ light = mix(for_white, for_black, glass_light);
 // Lamps at the top left and, weaker, at the bottom right shine on the edge.
 float lamp = dot(outward, vec2(-0.5547, -0.8321));
 float shine = pow(max(lamp, 0.0), 1.5) + 0.7 * pow(max(-lamp, 0.0), 2.0);
-float line = 1.0 - smoothstep(0.5, 1.8, -edge);
+float line = 1.0 - smoothstep(1.15 - 0.65 * glass_pixel, 1.15 + 0.65 * glass_pixel, -edge);
 light += line * (0.16 + 0.6 * shine);
 light += tilt * tilt * tilt * (0.05 + 0.16 * shine);
 float height = place.y / max(glass_size.y * 0.5 - glass_margin, 1.0);
 light += 0.035 * (1.0 - smoothstep(-1.0, 0.2, height));
 
 // A soft shadow a bit lower than the pane, and a thin one right at its edge.
-float inside = 1.0 - smoothstep(-0.7, 0.7, edge);
+float inside = 1.0 - smoothstep(-0.7 * glass_pixel, 0.7 * glass_pixel, edge);
 float away = max(glass_distance(place - vec2(0.0, 6.0)), 0.0) / (glass_margin * 0.45);
 float shadow = 0.17 * exp(-away * away) + 0.13 * exp(-max(edge, 0.0) / 2.0);
 float alpha = inside + (1.0 - inside) * shadow;
@@ -115,10 +116,12 @@ export const Lens = GObject.registerClass({
      * @param {number} width - of the pane and its margins
      * @param {number} height - see width
      * @param {number} radius - of the corners
+     * @param {number} scale - how many pixels of the monitor there are to one of the stage
      */
-    setShape(width, height, radius) {
+    setShape(width, height, radius, scale) {
         this._set('glass_size', width, height);
         this._set('glass_radius', radius);
+        this._set('glass_pixel', 1 / scale);
         this.queue_repaint();
     }
 

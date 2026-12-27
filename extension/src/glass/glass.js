@@ -44,6 +44,7 @@ class YapManGlass extends Clutter.Actor {
         this.add_child(this._blurred);
         this._lens = new Lens({margin: MARGIN, thickness});
         this.add_effect(this._lens);
+        this.connect('resource-scale-changed', () => this.queue_relayout());
     }
 
     /**
@@ -100,7 +101,8 @@ class YapManGlass extends Clutter.Actor {
         this.set_allocation(box);
         const [width, height] = box.get_size();
         this._blurred.allocate(new Clutter.ActorBox({x1: 0, y1: 0, x2: width, y2: height}));
-        this._lens.setShape(width, height, Math.min(this._radius, height / 2 - MARGIN, width / 2 - MARGIN));
+        const radius = Math.min(this._radius, height / 2 - MARGIN, width / 2 - MARGIN);
+        this._lens.setShape(width, height, radius, this.get_resource_scale());
         const [left, top] = this._parentOnStage();
         this._backdrop.translation_x = -(left + box.x1);
         this._backdrop.translation_y = -(top + box.y1);
