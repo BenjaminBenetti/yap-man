@@ -159,3 +159,24 @@ func TestOnDemandTrouble(t *testing.T) {
 		}
 	})
 }
+
+// TestRest stops the program at once, but not while it is being used.
+func TestRest(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		from := &starter{}
+		d := newOnDemand(from.start, 15*time.Minute)
+		d.take()
+		d.settle()
+		if d.Rest(); !d.IsRunning() || !from.isRunning() {
+			t.Error("it was stopped while it was used")
+		}
+		d.release()
+		if d.Rest(); d.IsRunning() || from.isRunning() {
+			t.Error("it still runs")
+		}
+		if _, err := ask(t, d); err != nil || len(from.started) != 2 {
+			t.Errorf("the next time: %v, started %d times", err, len(from.started))
+		}
+		d.Close()
+	})
+}

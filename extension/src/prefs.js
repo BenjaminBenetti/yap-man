@@ -17,7 +17,8 @@ export default class YapManPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const page = new Adw.PreferencesPage();
         const connection = new Connection();
-        const local = new LocalGroup(connection.load().local);
+        const saved = connection.load();
+        const local = new LocalGroup(saved.local, saved.small);
         const server = new ServerGroup(connection);
         // Without a server, there is nothing to say about one.
         local.bind_property('is-on', server, 'visible',

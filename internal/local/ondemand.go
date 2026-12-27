@@ -126,17 +126,39 @@ func (d *onDemand) release() {
 		return
 	}
 	if d.timer == nil {
-		d.timer = time.AfterFunc(d.idle, d.rest)
+		d.timer = time.AfterFunc(d.idle, func() { d.stopAfter(d.idle) })
 	} else {
 		d.timer.Reset(d.idle)
 	}
 }
 
-// rest stops the program, unless it was used again in the meantime.
-func (d *onDemand) rest() {
+// Rest stops the program now, unless it is being used.
+func (d *onDemand) Rest() {
+	d.stopAfter(0)
+}
+
+// IsRunning reports whether the program runs, or is about to.
+func (d *onDemand) IsRunning() bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.current == nil || d.users > 0 || time.Since(d.lastUse) < d.idle {
+	return d.current != nil
+}
+
+// settle waits for the program, if it is being started.
+func (d *onDemand) settle() {
+	d.mu.Lock()
+	current := d.current
+	d.mu.Unlock()
+	if current != nil {
+		<-current.ready
+	}
+}
+
+// stopAfter stops the program, unless it was used in the last while.
+func (d *onDemand) stopAfter(while time.Duration) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.current == nil || d.users > 0 || time.Since(d.lastUse) < while {
 		return
 	}
 	go d.current.stop()

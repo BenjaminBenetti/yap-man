@@ -35,6 +35,7 @@ const usage = `usage: yap-man <command>
   local on|off        choose between this computer and the server
   local status        print what is downloaded, as JSON
   local remove        delete the models, and go back to the server
+                      install, on and status take -small, for a weaker computer
 
   agent login         sign in with ChatGPT, for controlling the computer
   agent logout        forget the ChatGPT account
@@ -86,8 +87,8 @@ func execute(args []string, stdin io.Reader, stdout io.Writer) error {
 		return check(stdout)
 	case command == "engine" && len(rest) == 0:
 		return runEngine(stdin, stdout)
-	case command == "local" && len(rest) == 1:
-		return executeLocal(rest[0], stdout)
+	case command == "local" && len(rest) > 0:
+		return executeLocal(rest[0], rest[1:], stdout)
 	case command == "agent" && len(rest) == 1:
 		return executeAgent(rest[0], stdin, stdout)
 	case command == "version" && len(rest) == 0:
@@ -114,8 +115,7 @@ func setup(args []string, stdin io.Reader, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	config := clientconfig.Config{Server: strings.TrimSpace(*server), Key: strings.TrimSpace(key)}
-	if err := clientconfig.Save(path, config); err != nil {
+	if err := clientconfig.UseServer(path, strings.TrimSpace(*server), strings.TrimSpace(key)); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintln(stdout, "saved to", path)
@@ -129,7 +129,7 @@ func check(stdout io.Writer) error {
 		return err
 	}
 	if config.Local {
-		home, err := local.DefaultHome()
+		home, err := local.DefaultHome(sizeFor(config.Small))
 		if err != nil {
 			return err
 		}
@@ -161,12 +161,6 @@ func settings() (clientconfig.Config, error) {
 func connection() (serverclient.Connection, error) {
 	config, err := settings()
 	return serverclient.Connection{URL: config.Server, Key: config.Key}, err
-}
-
-// isLocal reports whether the settings say to do without the server.
-func isLocal() bool {
-	config, err := settings()
-	return err == nil && config.Local
 }
 
 // runEngine serves the extension until it goes away. What keeps the engine from
@@ -201,11 +195,9 @@ func newEngine(emitter *engine.Emitter) (dictation *engine.Engine, end func(), e
 	if err != nil {
 		return nil, nil, err
 	}
-	home, err := local.DefaultHome()
+	places, err := newPlaces()
 	if err != nil {
 		return nil, nil, err
 	}
-	here := newLocalServer(home)
-	there := serverclient.New(connection, &http.Client{Timeout: dictationTimeout})
-	return engine.New(recorder, route.New(isLocal, here, there), emitter), here.Close, nil
+	return engine.New(recorder, route.New(places.pick), emitter), places.close, nil
 }

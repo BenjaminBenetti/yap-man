@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -23,8 +24,10 @@ const (
 	// longestPart is the longest recording that the speech model gets at once. It
 	// takes 35 seconds.
 	longestPart = 30 * time.Second
-	// address stands for whichever program the request goes to.
-	address = "http://local/v1"
+	// address stands for whichever program the request goes to, and anyModel for
+	// the only one that it has.
+	address  = "http://local/v1"
+	anyModel = "local"
 )
 
 // Server does on this computer what a yap-server does elsewhere.
@@ -46,6 +49,9 @@ func NewServer(home Home, idle time.Duration, log *slog.Logger) *Server {
 		return startLlama(home.llama(), speechArgs(home), warmSpeech)
 	}, idle)
 	s.cleanup = newOnDemand(func() (program, error) {
+		// It puts as much of itself on the graphics card as there is room for. To see
+		// that, the other one has to be there.
+		s.speech.settle()
 		return startLlama(home.llama(), cleanupArgs(home), s.warmCleanup)
 	}, idle)
 	s.dictation = dictation.NewService(transcriber(clientFor(s.speech)), cleaner(clientFor(s.cleanup)), log)
@@ -55,7 +61,7 @@ func NewServer(home Home, idle time.Duration, log *slog.Logger) *Server {
 // speechArgs is how llama.cpp is run to recognize speech.
 func speechArgs(home Home) []string {
 	return []string{
-		"--model", home.path(speechModel), "--mmproj", home.path(speechEars),
+		"--model", home.path(home.lineup.speech), "--mmproj", home.path(home.lineup.ears),
 		"--temp", "0", "--cache-ram", "0",
 	}
 }
@@ -65,7 +71,8 @@ func speechArgs(home Home) []string {
 // which takes less than half of the time.
 func cleanupArgs(home Home) []string {
 	return []string{
-		"--model", home.path(cleanupModel), "--ctx-size", "16384", "--reasoning", "off", "--cache-ram", "0",
+		"--model", home.path(home.lineup.cleanup), "--ctx-size", strconv.Itoa(home.lineup.context),
+		"--reasoning", "off", "--cache-ram", "0",
 		"--spec-type", "ngram-simple", "--spec-ngram-simple-size-n", "3", "--spec-ngram-simple-size-m", "12",
 	}
 }
@@ -77,12 +84,12 @@ func clientFor(from *onDemand) *openai.Client {
 
 // transcriber returns what recognizes speech.
 func transcriber(api *openai.Client) dictation.Transcriber {
-	return speech.InParts(speech.NewTranscriber(api, speechModel, ""), longestPart)
+	return speech.InParts(speech.NewTranscriber(api, anyModel, ""), longestPart)
 }
 
 // cleaner returns what cleans up text.
 func cleaner(api *openai.Client) *cleanup.Cleaner {
-	return cleanup.NewCleaner(api, cleanupModel, "").WithExamples()
+	return cleanup.NewCleaner(api, anyModel, "").WithExamples()
 }
 
 // warmSpeech has the model hear a second of silence, because the first time
@@ -143,6 +150,17 @@ func (s *Server) Check(ctx context.Context) error {
 	}
 	_, err := s.TurnEnded(ctx, quiet)
 	return err
+}
+
+// Rest gives back the memory now, except for what is being used.
+func (s *Server) Rest() {
+	s.speech.Rest()
+	s.cleanup.Rest()
+}
+
+// IsLoaded reports whether any of the models takes up memory.
+func (s *Server) IsLoaded() bool {
+	return s.speech.IsRunning() || s.cleanup.IsRunning()
 }
 
 // Close stops the models.

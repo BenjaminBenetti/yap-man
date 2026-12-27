@@ -24,6 +24,8 @@ var (
 type Config struct {
 	// Local is whether that is on this computer. What there is of a server is kept.
 	Local bool `json:"local,omitempty"`
+	// Small is whether to use smaller models there, for a weaker computer.
+	Small bool `json:"small,omitempty"`
 	// Server is the address of yap-server, such as http://localhost:8091.
 	Server string `json:"server"`
 	// Key is the server's YAP_KEY.
@@ -39,11 +41,24 @@ func Path() (string, error) {
 	return filepath.Join(dir, "yap-man", "config.json"), nil
 }
 
-// Load reads the configuration at path.
+// Load reads the configuration at path, which has to say where to go.
 func Load(path string) (Config, error) {
+	config, err := read(path)
+	if err != nil {
+		return Config{}, err
+	}
+	if !config.Local && (config.Server == "" || config.Key == "") {
+		return Config{}, ErrNotSetUp
+	}
+	return config, nil
+}
+
+// read returns what is at path, even if that is only a part of a configuration.
+// It is empty if there is nothing.
+func read(path string) (Config, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return Config{}, ErrNotSetUp
+		return Config{}, nil
 	}
 	if err != nil {
 		return Config{}, err
@@ -51,9 +66,6 @@ func Load(path string) (Config, error) {
 	var config Config
 	if err := json.Unmarshal(data, &config); err != nil {
 		return Config{}, fmt.Errorf("%s: %w", path, err)
-	}
-	if !config.Local && (config.Server == "" || config.Key == "") {
-		return Config{}, ErrNotSetUp
 	}
 	return config, nil
 }
@@ -70,23 +82,25 @@ func (c Config) check() error {
 	return nil
 }
 
-// SetLocal changes whether the configuration at path is for this computer, and
-// nothing else in it. There does not have to be a server yet.
-func SetLocal(path string, local bool) error {
-	config, err := Load(path)
-	if err != nil && !errors.Is(err, ErrNotSetUp) {
+// Change changes something in the configuration at path, and nothing else in it.
+// There does not have to be one yet.
+func Change(path string, change func(config *Config)) error {
+	config, err := read(path)
+	if err != nil {
 		return err
 	}
-	config.Local = local
+	change(&config)
 	return write(path, config)
 }
 
-// Save writes a configuration with a server to path.
-func Save(path string, config Config) error {
-	if err := config.check(); err != nil {
+// UseServer makes the configuration at path one for a server.
+func UseServer(path, server, key string) error {
+	if err := (Config{Server: server, Key: key}).check(); err != nil {
 		return err
 	}
-	return write(path, config)
+	return Change(path, func(config *Config) {
+		config.Local, config.Server, config.Key = false, server, key
+	})
 }
 
 // write puts a configuration at path, readable only by its owner. It replaces the

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"flag"
 	"io"
 	"log/slog"
 	"net/http"
@@ -36,27 +37,39 @@ type localEvent struct {
 }
 
 // executeLocal picks the command about running the models here to run.
-func executeLocal(command string, stdout io.Writer) error {
-	home, err := local.DefaultHome()
+func executeLocal(command string, args []string, stdout io.Writer) error {
+	flags := flag.NewFlagSet("local", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	small := flags.Bool("small", false, "")
+	if flags.Parse(args) != nil || flags.NArg() != 0 {
+		return errUsage
+	}
+	home, err := local.DefaultHome(sizeFor(*small))
 	if err != nil {
 		return err
+	}
+	turnOn := func() error {
+		return change(func(config *clientconfig.Config) { config.Local, config.Small = true, *small })
+	}
+	turnOff := func() error {
+		return change(func(config *clientconfig.Config) { config.Local = false })
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	switch command {
 	case "install":
-		return installLocal(ctx, home, json.NewEncoder(stdout))
+		return installLocal(ctx, home, turnOn, json.NewEncoder(stdout))
 	case "status":
 		return json.NewEncoder(stdout).Encode(home.Status(ctx))
 	case "on":
 		if !home.IsInstalled() {
 			return local.ErrNotInstalled
 		}
-		return setLocal(true)
+		return turnOn()
 	case "off":
-		return setLocal(false)
+		return turnOff()
 	case "remove":
-		if err := setLocal(false); err != nil {
+		if err := turnOff(); err != nil {
 			return err
 		}
 		return home.Remove()
@@ -65,7 +78,7 @@ func executeLocal(command string, stdout io.Writer) error {
 }
 
 // installLocal downloads everything, tries it, and turns it on if it works.
-func installLocal(ctx context.Context, home local.Home, out *json.Encoder) error {
+func installLocal(ctx context.Context, home local.Home, turnOn func() error, out *json.Encoder) error {
 	var told int64
 	err := home.Install(ctx, http.DefaultClient, func(done, total int64) {
 		// A thousand steps are enough for any progress bar.
@@ -79,7 +92,7 @@ func installLocal(ctx context.Context, home local.Home, out *json.Encoder) error
 		err = checkLocal(ctx, home)
 	}
 	if err == nil {
-		err = setLocal(true)
+		err = turnOn()
 	}
 	if err != nil {
 		_ = out.Encode(localEvent{Event: "error", Message: err.Error()})
@@ -106,11 +119,11 @@ func newLocalServer(home local.Home) *local.Server {
 	return local.NewServer(home, idle, slog.New(slog.NewTextHandler(os.Stderr, nil)))
 }
 
-// setLocal changes whether speech is turned into text here.
-func setLocal(on bool) error {
+// change changes something in the settings.
+func change(what func(config *clientconfig.Config)) error {
 	path, err := clientconfig.Path()
 	if err != nil {
 		return err
 	}
-	return clientconfig.SetLocal(path, on)
+	return clientconfig.Change(path, what)
 }

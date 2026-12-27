@@ -12,6 +12,7 @@ package local
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -45,13 +46,41 @@ var llamaBuilds = map[string]download.File{
 	},
 }
 
+// Size is how much of a computer the models take.
+type Size string
+
+const (
+	// Normal is for a graphics card with 6 GB of memory to spare, or a fast processor.
+	Normal Size = "normal"
+	// Small is for a graphics card with 4 GB, or a slower processor.
+	Small Size = "small"
+)
+
 // The models, by the names of their files.
 const (
-	speechModel  = "cohere-transcribe-2.0-Q4_K_M.gguf"
-	speechEars   = "mmproj-cohere-transcribe-2.0-Q8_0.gguf"
-	cleanupModel = "Qwen3.5-4B-Q4_K_M.gguf"
-	turnModel    = "smart-turn-v3.2-F32.gguf"
+	speechModel       = "cohere-transcribe-2.0-Q4_K_M.gguf"
+	speechEars        = "mmproj-cohere-transcribe-2.0-Q8_0.gguf"
+	smallSpeechModel  = "cohere-transcribe-2.0-nano-Q4_K_M.gguf"
+	smallSpeechEars   = "mmproj-cohere-transcribe-2.0-nano-Q8_0.gguf"
+	cleanupModel      = "Qwen3.5-4B-Q4_K_M.gguf"
+	smallCleanupModel = "Qwen3.5-4B-Q3_K_M.gguf"
+	turnModel         = "smart-turn-v3.2-F32.gguf"
 )
+
+// lineup is the models of one size. All sizes share the one that hears whether
+// someone is done, which is tiny.
+type lineup struct {
+	speech, ears, cleanup string
+	// context is how many tokens the cleanup model can have in mind. That takes
+	// memory too. A minute of talking is about 200, which it reads once and writes once.
+	context int
+}
+
+// lineups has the models by size.
+var lineups = map[Size]lineup{
+	Normal: {speech: speechModel, ears: speechEars, cleanup: cleanupModel, context: 16384},
+	Small:  {speech: smallSpeechModel, ears: smallSpeechEars, cleanup: smallCleanupModel, context: 8192},
+}
 
 // models has where the models come from. The addresses name one version of them.
 var models = map[string]download.File{
@@ -65,6 +94,21 @@ var models = map[string]download.File{
 		Sum:  "0e454afa0be67a1bd0b9bd9ee04ddd3edaec613a0ba709d0ef9b067000b94a7a",
 		Size: 2105130240,
 	},
+	smallSpeechModel: {
+		URL:  "https://huggingface.co/ggml-org/cohere-transcribe-2.0-nano-GGUF/resolve/b136349f147af4160b079e667e00601eda37a4a8/" + smallSpeechModel,
+		Sum:  "06cc8df4a3f2d942a55f90120b2091003933d8d79f5a5daa4e1b77edc3691161",
+		Size: 54379904,
+	},
+	smallSpeechEars: {
+		URL:  "https://huggingface.co/ggml-org/cohere-transcribe-2.0-nano-GGUF/resolve/b136349f147af4160b079e667e00601eda37a4a8/" + smallSpeechEars,
+		Sum:  "8d63b09ac86cea21f190e35a3e7dabd0a1357499590fa9c7984c6e72c51ef90c",
+		Size: 383457888,
+	},
+	smallCleanupModel: {
+		URL:  "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/" + smallCleanupModel,
+		Sum:  "d6981ab4d77ba712b48ef69d69042d75b5e39b9dce5fb5a5b054fd08e06afb95",
+		Size: 2293388448,
+	},
 	cleanupModel: {
 		URL:  "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/" + cleanupModel,
 		Sum:  "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
@@ -77,23 +121,29 @@ var models = map[string]download.File{
 	},
 }
 
-// Home is where the downloads are kept.
+// Home is where the downloads are kept, seen from one size. What the other sizes
+// need can be there as well.
 type Home struct {
-	dir string
-	// builds and models are what belongs there.
+	dir    string
+	lineup lineup
+	// builds and models are what this size needs.
 	builds map[string]download.File
 	models map[string]download.File
 }
 
-// NewHome returns the Home in dir.
-func NewHome(dir string) Home {
-	return Home{dir: dir, builds: llamaBuilds, models: models}
+// NewHome returns the Home in dir for a size.
+func NewHome(dir string, size Size) Home {
+	home := Home{dir: dir, lineup: lineups[size], builds: llamaBuilds, models: map[string]download.File{}}
+	for _, name := range []string{home.lineup.speech, home.lineup.ears, home.lineup.cleanup, turnModel} {
+		home.models[name] = models[name]
+	}
+	return home
 }
 
-// DefaultHome returns the Home of the current user.
-func DefaultHome() (Home, error) {
+// DefaultHome returns the Home of the current user for a size.
+func DefaultHome(size Size) (Home, error) {
 	dir, err := userdata.Dir()
-	return NewHome(filepath.Join(dir, "local")), err
+	return NewHome(filepath.Join(dir, "local"), size), err
 }
 
 // llamaDir is where llama.cpp is unpacked. It names the version, so that a new
@@ -132,7 +182,23 @@ func (h Home) missing() int64 {
 	return bytes
 }
 
-// Remove deletes the downloads.
+// used returns how many bytes there are of all sizes together, with what has
+// arrived of files that are not complete.
+func (h Home) used() int64 {
+	var bytes int64
+	_ = filepath.WalkDir(h.dir, func(_ string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() {
+			return nil //nolint:nilerr // what cannot be read is left out
+		}
+		if info, err := entry.Info(); err == nil {
+			bytes += info.Size()
+		}
+		return nil
+	})
+	return bytes
+}
+
+// Remove deletes the downloads of all sizes.
 func (h Home) Remove() error {
 	return os.RemoveAll(h.dir)
 }

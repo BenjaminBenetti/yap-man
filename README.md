@@ -72,17 +72,20 @@ from there the next time.
   four seconds that way.
 - **It takes up memory only while you use it.** The models are loaded when you
   start to talk, and leave 15 minutes after you last did.
-- Turning it off goes back to the server and keeps the download. **Delete** gets
-  the space back.
+- **Smaller models** is for a weaker computer: a 2.8 GB download, and about 3.5 GB
+  of memory, so that a graphics card with 4 GB can do. They make a few more
+  mistakes. What does not fit on the card runs on the processor.
+- Turning it off goes back to the server and frees the memory within seconds. It
+  keeps the download. **Delete** gets the space back.
 
 What it downloads, to `~/.local/share/yap-man/local`:
 
-| | What for | Size | License |
-|---|---|---|---|
-| [llama.cpp](https://github.com/ggml-org/llama.cpp) | Runs the models | 0.03 GB | MIT |
-| [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) | Speech to text | 2.2 GB | Apache 2.0 |
-| [Qwen3.5 4B](https://huggingface.co/Qwen/Qwen3.5-4B), at 4 bits | Cleaning up | 2.7 GB | Apache 2.0 |
-| [Smart Turn v3](https://huggingface.co/pipecat-ai/smart-turn-v3) | Hearing that you are done | 0.03 GB | BSD 2-Clause |
+| | What for | Size | Smaller | License |
+|---|---|---|---|---|
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | Runs the models | 0.03 GB | the same | MIT |
+| [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) | Speech to text | 2.2 GB | [nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano), 0.4 GB | Apache 2.0 |
+| [Qwen3.5 4B](https://huggingface.co/Qwen/Qwen3.5-4B) | Cleaning up | 4 bits, 2.7 GB | 3 bits, 2.3 GB | Apache 2.0 |
+| [Smart Turn v3](https://huggingface.co/pipecat-ai/smart-turn-v3) | Hearing that you are done | 0.03 GB | the same | BSD 2-Clause |
 
 llama.cpp needs a few libraries that nearly every desktop has: OpenSSL 3, libgomp
 and libstdc++, and for the graphics card the Vulkan driver.

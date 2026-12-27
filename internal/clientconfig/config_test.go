@@ -14,7 +14,7 @@ func TestSaveAndLoad(t *testing.T) {
 		t.Errorf("without a file: %v", err)
 	}
 	want := Config{Server: "http://localhost:8091", Key: "k"}
-	if err := Save(path, want); err != nil {
+	if err := UseServer(path, want.Server, want.Key); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := Load(path); got != want || err != nil {
@@ -28,7 +28,7 @@ func TestSaveAndLoad(t *testing.T) {
 		ErrAddress: {Server: "localhost:8091", Key: "k"},
 		ErrNoKey:   {Server: "https://yap.example.com"},
 	} {
-		if err := Save(path, config); !errors.Is(err, problem) {
+		if err := UseServer(path, config.Server, config.Key); !errors.Is(err, problem) {
 			t.Errorf("saving %+v: %v", config, err)
 		}
 	}
@@ -43,29 +43,32 @@ func TestSaveAndLoad(t *testing.T) {
 	}
 }
 
-// TestSetLocal needs no server, and keeps the one there is.
-func TestSetLocal(t *testing.T) {
+// TestChange needs no server, and keeps what it is not about.
+func TestChange(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "yap-man", "config.json")
-	if err := SetLocal(path, true); err != nil {
+	turn := func(on bool) {
+		t.Helper()
+		if err := Change(path, func(config *Config) { config.Local = on }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Change(path, func(config *Config) { config.Local, config.Small = true, true }); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := Load(path); err != nil || got != (Config{Local: true}) {
+	if got, err := Load(path); err != nil || got != (Config{Local: true, Small: true}) {
 		t.Errorf("got %+v, %v", got, err)
 	}
-	if err := SetLocal(path, false); err != nil {
-		t.Fatal(err)
-	}
+	turn(false)
 	if _, err := Load(path); !errors.Is(err, ErrNotSetUp) {
 		t.Errorf("without either: %v", err)
 	}
-	want := Config{Server: "http://localhost:8091", Key: "k"}
-	if err := Save(path, want); err != nil {
+	turn(true)
+	want := Config{Small: true, Server: "http://localhost:8091", Key: "k"}
+	if err := UseServer(path, want.Server, want.Key); err != nil {
 		t.Fatal(err)
 	}
-	for _, want.Local = range []bool{true, false} {
-		if err := SetLocal(path, want.Local); err != nil {
-			t.Fatal(err)
-		}
+	for _, want.Local = range []bool{false, true, false} {
+		turn(want.Local)
 		if got, err := Load(path); err != nil || got != want {
 			t.Errorf("got %+v, %v, want %+v", got, err, want)
 		}

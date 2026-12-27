@@ -20,14 +20,25 @@ const (
 	clipsVariable = "YAP_LOCAL_CLIPS"
 )
 
-// TestServer has the real models turn recordings into text.
+// TestServer has the real models of each size turn recordings into text.
 func TestServer(t *testing.T) {
+	for size := range lineups {
+		t.Run(string(size), func(t *testing.T) { testServer(t, size) })
+	}
+}
+
+// testServer is TestServer for one size.
+func testServer(t *testing.T, size Size) {
 	dir := os.Getenv(homeVariable)
 	if dir == "" {
 		t.Skip(homeVariable + " does not name the folder with the models")
 	}
+	home := NewHome(dir, size)
+	if !home.IsInstalled() {
+		t.Skip("these are not downloaded")
+	}
 	const idle = 2 * time.Second
-	server := NewServer(NewHome(dir), idle, slog.New(slog.DiscardHandler))
+	server := NewServer(home, idle, slog.New(slog.DiscardHandler))
 	defer server.Close()
 	clips, err := filepath.Glob(filepath.Join(os.Getenv(clipsVariable), "*.wav"))
 	if err != nil || len(clips) == 0 {
@@ -63,16 +74,7 @@ func TestServer(t *testing.T) {
 		}
 	}
 	time.Sleep(2 * idle)
-	for _, model := range []*onDemand{server.speech, server.cleanup} {
-		if model.isRunning() {
-			t.Error("a model is still in memory")
-		}
+	if server.IsLoaded() {
+		t.Error("a model is still in memory")
 	}
-}
-
-// isRunning reports whether the program is there.
-func (d *onDemand) isRunning() bool {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	return d.current != nil
 }

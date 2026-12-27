@@ -27,6 +27,8 @@ type Status struct {
 	Total int64 `json:"total"`
 	// Missing is how many bytes are still to be downloaded.
 	Missing int64 `json:"missing"`
+	// Used is how many bytes there are on the disk, of all sizes together.
+	Used int64 `json:"used"`
 	// Card is whether there is a graphics card to run it on. Without one, it takes
 	// longer. This is only known once it is installed.
 	Card bool `json:"card"`
@@ -34,7 +36,7 @@ type Status struct {
 
 // Status returns what is there.
 func (h Home) Status(ctx context.Context) Status {
-	status := Status{Installed: h.IsInstalled(), Total: h.total(), Missing: h.missing()}
+	status := Status{Installed: h.IsInstalled(), Total: h.total(), Missing: h.missing(), Used: h.used()}
 	status.Card = status.Installed && h.hasCard(ctx)
 	return status
 }
@@ -143,7 +145,7 @@ func firstLine(said []byte, err error) string {
 	return line
 }
 
-// tidy deletes what does not belong here, or no longer.
+// tidy deletes what no size needs, or no longer.
 func (h Home) tidy() error {
 	entries, err := os.ReadDir(h.dir)
 	if err != nil {
@@ -151,7 +153,9 @@ func (h Home) tidy() error {
 	}
 	var problems error
 	for _, entry := range entries {
-		if _, isModel := h.models[entry.Name()]; !isModel && h.path(entry.Name()) != h.llamaDir() {
+		_, isMine := h.models[entry.Name()]
+		_, isKnown := models[strings.TrimSuffix(entry.Name(), download.Partial)]
+		if !isMine && !isKnown && h.path(entry.Name()) != h.llamaDir() {
 			problems = errors.Join(problems, os.RemoveAll(h.path(entry.Name())))
 		}
 	}

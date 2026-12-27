@@ -13,11 +13,12 @@ function gigabytes(bytes) {
 }
 
 /**
- * The part of the settings window about doing without a server: a switch, the
- * download that it needs the first time, and a way to get the space back.
+ * The part of the settings window about doing without a server: a switch, another
+ * one for smaller models, the download that they need the first time, and a way to
+ * get the space back.
  *
- *   off ─► on ─► downloaded? ─ yes ─► on
- *                └ no: download, try ─► on, or off again with what went wrong
+ *   switch ─► downloaded? ─ yes ─► on
+ *             └ no: download, try ─► on, or back to how it was with what went wrong
  */
 export const LocalGroup = GObject.registerClass({
     Properties: {
@@ -27,16 +28,22 @@ export const LocalGroup = GObject.registerClass({
 }, class YapManLocalGroup extends Adw.PreferencesGroup {
     /**
      * @param {boolean} isOn - whether it is on
+     * @param {boolean} isSmall - whether that is with the smaller models
      */
-    _init(isOn) {
+    _init(isOn, isSmall) {
         super._init({
             title: 'Local AI',
             description: 'Turns what you say into text on this computer, so you need no server. It takes about ' +
                 '6 GB of memory while you use it, and gives that back after 15 minutes without a word.',
         });
         this.isOn = isOn;
+        this._isSmall = isSmall;
         this._ai = new LocalAI();
         this._switch = new Adw.SwitchRow({title: 'Use Local AI', active: isOn});
+        this._size = new Adw.SwitchRow({
+            title: 'Smaller models', active: isSmall,
+            subtitle: 'For a weaker computer: about 3.5 GB of memory, a few more mistakes.',
+        });
         // Messages can hold characters that mean something in markup.
         this._download = new Adw.ActionRow({title: 'Downloading', use_markup: false, visible: false});
         this._bar = new Gtk.ProgressBar({valign: Gtk.Align.CENTER, width_request: 140});
@@ -46,40 +53,63 @@ export const LocalGroup = GObject.registerClass({
         this._files = new Adw.ActionRow({title: 'Downloaded models', visible: false});
         this._delete = new Gtk.Button({label: 'Delete', valign: Gtk.Align.CENTER});
         this._files.add_suffix(this._delete);
-        for (const row of [this._switch, this._download, this._files])
+        for (const row of [this._switch, this._size, this._download, this._files])
             this.add(row);
 
-        this._switch.connect('notify::active', () => this._change());
+        for (const row of [this._switch, this._size])
+            row.connect('notify::active', () => this._change());
         this._cancel.connect('clicked', () => this._stop(''));
         this._delete.connect('clicked', () => this._remove());
         this.connect('unrealize', () => this._ai.cancel());
         this._showStatus();
     }
 
-    /** Does what the switch says, if that is not how it is already. */
+    /** Does what the switches say, if that is not how it is already. */
     async _change() {
-        const isOn = this._switch.active;
-        if (isOn === this.isOn || this._download.visible)
+        const [isOn, isSmall] = [this._switch.active, this._size.active];
+        if (this._isChanging)
             return;
+        if (isOn === this.isOn && (isSmall === this._isSmall || !isOn)) {
+            await this._showStatus();
+            return;
+        }
+        this._setChanging(true);
         try {
-            if (isOn && !(await this._ai.loadStatus()).installed)
-                await this._install();
+            if (!isOn)
+                await this._ai.turnOff();
+            else if ((await this._ai.loadStatus(isSmall)).installed)
+                await this._ai.turnOn(isSmall);
             else
-                await this._ai.turn(isOn);
+                await this._install(isSmall);
         } catch (error) {
             this._stop(error.message);
             return;
         }
         this._download.visible = false;
         this.isOn = isOn;
+        this._isSmall = isSmall;
+        this._setChanging(false);
         await this._showStatus();
     }
 
-    /** Downloads the models, and shows how far that is. */
-    async _install() {
+    /**
+     * @param {boolean} isChanging - whether the switches have to wait for something
+     */
+    _setChanging(isChanging) {
+        this._isChanging = isChanging;
+        this._switch.sensitive = !isChanging;
+        this._size.sensitive = !isChanging;
+    }
+
+    /**
+     * Downloads the models, and shows how far that is.
+     *
+     * @param {boolean} isSmall - whether the smaller ones
+     */
+    async _install(isSmall) {
         this._download.visible = true;
         this._switch.subtitle = 'Until it is there, everything stays as it was. Keep this window open.';
-        await this._ai.install((done, total) => {
+        await this._ai.install(isSmall, (done, total) => {
             const isDone = done === undefined;
             this._download.title = isDone ? 'Trying it' : 'Downloading';
             this._download.subtitle = isDone ? 'This can take a minute.' : `${gigabytes(done)} of ${gigabytes(total)}`;
@@ -88,7 +118,7 @@ export const LocalGroup = GObject.registerClass({
     }
 
     /**
-     * Puts the switch back.
+     * Puts the switches back.
      *
      * @param {string} problem - why; empty if the user wanted it
      */
@@ -96,6 +126,10 @@ export const LocalGroup = GObject.registerClass({
         this._ai.cancel();
         this._download.visible = false;
         this._switch.active = this.isOn;
+        // While it is off, the choice does nothing yet, and may as well stay.
+        if (this.isOn)
+            this._size.active = this._isSmall;
+        this._setChanging(false);
         this._showStatus(problem);
     }
 
@@ -118,11 +152,11 @@ export const LocalGroup = GObject.registerClass({
      * @param {string} [problem] - what went wrong, to show instead
      */
     async _showStatus(problem = '') {
-        const {installed, total, missing, card} = await this._ai.loadStatus();
-        if (this._download.visible)
+        const {installed, missing, used, card} = await this._ai.loadStatus(this._size.active);
+        if (this._isChanging)
             return;
-        this._files.visible = installed && !this.isOn;
-        this._files.subtitle = gigabytes(total);
+        this._files.visible = used > 0 && !this.isOn;
+        this._files.subtitle = gigabytes(used);
         if (problem)
             this._switch.subtitle = problem.charAt(0).toUpperCase() + problem.slice(1);
         else if (!installed)

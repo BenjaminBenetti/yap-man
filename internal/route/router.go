@@ -4,9 +4,15 @@ package route
 
 import (
 	"context"
+	"sync"
+	"time"
 
 	"github.com/BenjaminBenetti/yap-man/internal/wording"
 )
+
+// lookEvery is how often to look whether the settings still name a place that
+// takes up memory.
+const lookEvery = 2 * time.Second
 
 // Dictator turns speech into text and judges whether a speaker is done.
 type Dictator interface {
@@ -15,35 +21,47 @@ type Dictator interface {
 	Draft(ctx context.Context, pcm []byte) (string, error)
 }
 
-// Local is a Dictator that takes a while to get ready.
+// Local is a Dictator that takes a while to get ready, and memory while it is.
 type Local interface {
 	Dictator
 	Prepare(style wording.Style)
+	// IsLoaded reports whether it takes up memory.
+	IsLoaded() bool
+	// Rest gives back the memory that is not in use.
+	Rest()
 }
 
 // Router is an engine.Server that passes everything on.
+//
+//	request ─► pick ─► the server
+//	                └► the models here ─► not picked any more ─► Rest
 type Router struct {
-	isLocal func() bool
-	here    Local
-	there   Dictator
+	pick func() Dictator
+
+	mu       sync.Mutex
+	followed map[Local]bool
 }
 
-// New returns a Router that asks isLocal before each request, so that a new
-// setting counts from then on.
-func New(isLocal func() bool, here Local, there Dictator) *Router {
-	return &Router{isLocal: isLocal, here: here, there: there}
+// New returns a Router that asks pick before each request where it goes, so that
+// a new setting counts from then on.
+func New(pick func() Dictator) *Router {
+	return &Router{pick: pick, followed: map[Local]bool{}}
 }
 
 // Prepare says that someone starts to talk.
 func (r *Router) Prepare(style wording.Style) {
-	if r.isLocal() {
-		r.here.Prepare(style)
+	place := r.pick()
+	if here, ok := place.(Local); ok {
+		here.Prepare(style)
 	}
+	r.follow(place)
 }
 
 // Dictate returns the text spoken in pcm, in the given style.
 func (r *Router) Dictate(ctx context.Context, pcm []byte, style wording.Style) (string, error) {
-	return r.pick().Dictate(ctx, pcm, style)
+	place := r.pick()
+	defer r.follow(place)
+	return place.Dictate(ctx, pcm, style)
 }
 
 // TurnEnded reports whether the speaker in pcm is done talking.
@@ -53,13 +71,41 @@ func (r *Router) TurnEnded(ctx context.Context, pcm []byte) (bool, error) {
 
 // Draft quickly returns the text spoken in pcm as recognized.
 func (r *Router) Draft(ctx context.Context, pcm []byte) (string, error) {
-	return r.pick().Draft(ctx, pcm)
+	place := r.pick()
+	defer r.follow(place)
+	return place.Draft(ctx, pcm)
 }
 
-// pick returns where to send something now.
-func (r *Router) pick() Dictator {
-	if r.isLocal() {
-		return r.here
+// follow has a place give back its memory once the settings name another one:
+// someone who switches may want it for something else right away.
+func (r *Router) follow(place Dictator) {
+	here, ok := place.(Local)
+	if !ok {
+		return
 	}
-	return r.there
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.followed[here] || !here.IsLoaded() {
+		return
+	}
+	r.followed[here] = true
+	go func() {
+		for r.isLoaded(here) {
+			time.Sleep(lookEvery)
+			if r.pick() != place {
+				here.Rest()
+			}
+		}
+	}()
+}
+
+// isLoaded reports whether a place takes up memory. If not, it is no longer followed.
+func (r *Router) isLoaded(here Local) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if here.IsLoaded() {
+		return true
+	}
+	delete(r.followed, here)
+	return false
 }

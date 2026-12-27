@@ -24,7 +24,9 @@ func TestRun(t *testing.T) {
 		{name: "setup without a key", args: []string{"setup", "-server", "http://x"}, wantCode: 1, wantStdout: "API key: "},
 		{name: "local without a word", args: []string{"local"}, wantCode: 2},
 		{name: "local with an unknown word", args: []string{"local", "beer"}, wantCode: 2},
+		{name: "local with an unknown size", args: []string{"local", "on", "-huge"}, wantCode: 2},
 		{name: "local before the download", args: []string{"local", "on"}, wantCode: 1},
+		{name: "small before the download", args: []string{"local", "on", "-small"}, wantCode: 1},
 		{name: "check before setup", args: []string{"check"}, wantCode: 1},
 		{name: "engine before setup", args: []string{"engine"}, wantCode: 1, wantStdout: "{\"event\":\"error\",\"message\":\"Yap Man is not set up yet: open its settings from the top bar\"}\n"},
 	}

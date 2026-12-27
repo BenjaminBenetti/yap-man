@@ -32,13 +32,16 @@ type File struct {
 	Size int64
 }
 
+// Partial is the end of the name of a file that has not arrived completely.
+const Partial = ".part"
+
 // Fetch saves a file to path, where it appears in one go once it is complete.
 // What has arrived when it breaks off is kept beside it, and the next Fetch goes
 // on from there. progress is told how many bytes there are, now and then.
 //
 //	path.part ─► grows ─► checked ─► path
 func Fetch(ctx context.Context, client *http.Client, from File, path string, progress func(done int64)) error {
-	part, err := os.OpenFile(path+".part", os.O_CREATE|os.O_RDWR, 0o600)
+	part, err := os.OpenFile(path+Partial, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return err
 	}

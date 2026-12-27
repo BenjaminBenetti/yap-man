@@ -55,7 +55,7 @@ func packLlama(t *testing.T, script string) []byte {
 func homeWith(t *testing.T, script string) Home {
 	t.Helper()
 	offered := offer(t, map[string][]byte{"llama": packLlama(t, script), "a.gguf": []byte("speech"), "b.gguf": []byte("words")})
-	home := NewHome(filepath.Join(t.TempDir(), "local"))
+	home := NewHome(filepath.Join(t.TempDir(), "local"), Normal)
 	home.builds = map[string]download.File{runtime.GOARCH: offered["llama"]}
 	delete(offered, "llama")
 	home.models = offered
@@ -64,9 +64,11 @@ func homeWith(t *testing.T, script string) Home {
 
 // TestInstall downloads what is missing, tells how far it is, and cleans up.
 func TestInstall(t *testing.T) {
-	home := homeWith(t, "#!/bin/sh\necho 'Vulkan0: a card'\n")
+	const script = "#!/bin/sh\necho 'Vulkan0: a card'\n"
+	home := homeWith(t, script)
 	old := home.path("old.gguf")
-	if err := errors.Join(os.MkdirAll(home.dir, 0o700), os.WriteFile(old, nil, 0o600), os.WriteFile(home.path("a.gguf"), []byte("speech"), 0o600)); err != nil {
+	others := []string{home.path(smallCleanupModel), home.path(smallSpeechEars + download.Partial)}
+	if err := errors.Join(os.MkdirAll(home.dir, 0o700), os.WriteFile(old, nil, 0o600), os.WriteFile(others[0], nil, 0o600), os.WriteFile(others[1], nil, 0o600), os.WriteFile(home.path("a.gguf"), []byte("speech"), 0o600)); err != nil {
 		t.Fatal(err)
 	}
 	if home.IsInstalled() {
@@ -85,11 +87,17 @@ func TestInstall(t *testing.T) {
 	if seen[0] != int64(len("speech")) || seen[len(seen)-1] != home.total() {
 		t.Errorf("progress = %v of %d", seen, home.total())
 	}
-	if status := home.Status(t.Context()); status != (Status{Installed: true, Total: home.total(), Card: true}) {
+	used := int64(len("speech") + len("words") + len(script))
+	if status := home.Status(t.Context()); status != (Status{Installed: true, Total: home.total(), Used: used, Card: true}) {
 		t.Errorf("status = %+v", status)
 	}
 	if _, err := os.Stat(old); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("an old model is still there: %v", err)
+	}
+	for _, other := range others {
+		if _, err := os.Stat(other); err != nil {
+			t.Errorf("what the other size needs is gone: %v", err)
+		}
 	}
 	if err := home.Remove(); err != nil || home.IsInstalled() {
 		t.Errorf("after removing it: %v, installed %v", err, home.IsInstalled())
@@ -115,5 +123,26 @@ func TestInstallStops(t *testing.T) {
 	full.models["huge.gguf"] = download.File{Size: 1 << 60}
 	if err := full.Install(t.Context(), http.DefaultClient, nil); err == nil || !strings.Contains(err.Error(), "on the disk") {
 		t.Errorf("without room: %v", err)
+	}
+}
+
+// TestSizes makes sure that there is a download for each model, and that the
+// small ones are smaller.
+func TestSizes(t *testing.T) {
+	totals := map[Size]int64{}
+	for size := range lineups {
+		home := NewHome(t.TempDir(), size)
+		if len(home.models) != 4 || home.lineup.context == 0 {
+			t.Errorf("%s: %+v", size, home.lineup)
+		}
+		for name, file := range home.models {
+			if !strings.HasSuffix(file.URL, "/"+name) || len(file.Sum) != 64 || file.Size == 0 {
+				t.Errorf("%s: %s comes from %+v", size, name, file)
+			}
+		}
+		totals[size] = home.total()
+	}
+	if totals[Small] >= totals[Normal]*2/3 {
+		t.Errorf("small is %d bytes, normal %d", totals[Small], totals[Normal])
 	}
 }
