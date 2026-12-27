@@ -8,12 +8,12 @@ from urllib.parse import urlsplit
 
 from aiohttp import WSMsgType, web
 
-from microphone import Microphone
+from microphone import RATE, Microphone
 from screen import Screen
 
 PAGE = Path(__file__).resolve().parent.parent / "page"
 LOCAL_NAMES = {"localhost", "127.0.0.1"}
-RATES = range(8_000, 96_001)
+MICROPHONE = os.path.join(os.environ["XDG_RUNTIME_DIR"], "microphone")
 
 
 class Pictures:
@@ -112,18 +112,17 @@ async def show_screen(request: web.Request) -> web.WebSocketResponse:
 
 async def hear_microphone(request: web.Request) -> web.WebSocketResponse:
     """Takes the sound of the browser's microphone."""
-    rate = int(request.query.get("rate", "0"))
-    if rate not in RATES:
-        raise web.HTTPBadRequest(text="bad rate")
+    if request.query.get("rate") != str(RATE):
+        raise web.HTTPBadRequest(text=f"the rate has to be {RATE}")
     socket = web.WebSocketResponse(heartbeat=10)
     await socket.prepare(request)
-    microphone = await Microphone.open(rate)
+    microphone = Microphone(MICROPHONE)
     try:
         async for message in socket:
             if message.type == WSMsgType.BINARY:
                 microphone.play(message.data)
     finally:
-        await microphone.close()
+        microphone.close()
     return socket
 
 

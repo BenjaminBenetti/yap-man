@@ -19,7 +19,7 @@ export default class YapManExtension extends Extension {
         this._settings = this.getSettings();
         this._keyboard = new VirtualKeyboard();
         this._typist = new Typist(this._keyboard);
-        this._indicator = new Indicator(this._settings);
+        this._indicator = new Indicator(this._settings, `${this.path}/icons/yap-man-symbolic.svg`);
         this._dictation = new Dictation({
             settings: this._settings,
             onText: (text, submit) => this._type(text, submit),

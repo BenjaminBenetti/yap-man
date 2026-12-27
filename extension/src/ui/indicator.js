@@ -5,22 +5,26 @@ import St from 'gi://St';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-const ICONS = {
-    idle: 'audio-input-microphone-symbolic',
-    listening: 'microphone-sensitivity-high-symbolic',
-    working: 'content-loading-symbolic',
-};
+const STATES = ['idle', 'listening', 'working'];
 
-/** The microphone in the top bar: shows what Yap Man is doing, and has its switches. */
+// Two letters need a bit more room than the usual 16.
+const ICON_SIZE = 20;
+
+/** Yap Man's icon in the top bar: its color shows what Yap Man is doing, and its menu has the switches. */
 export const Indicator = GObject.registerClass({
     Signals: {'hands-free-toggled': {param_types: [GObject.TYPE_BOOLEAN]}},
 }, class YapManIndicator extends PanelMenu.Button {
     /**
      * @param {Gio.Settings} settings - the extension's settings
+     * @param {string} icon - path of the icon
      */
-    _init(settings) {
+    _init(settings, icon) {
         super._init(0.5, 'Yap Man');
-        this._icon = new St.Icon({style_class: 'system-status-icon'});
+        this._icon = new St.Icon({
+            gicon: Gio.icon_new_for_string(icon),
+            style_class: 'system-status-icon',
+            icon_size: ICON_SIZE,
+        });
         this.add_child(this._icon);
 
         this._addSettingSwitch(settings, 'hold-to-talk', 'Hold space to talk');
@@ -38,8 +42,7 @@ export const Indicator = GObject.registerClass({
      * @param {boolean} handsFree - whether hands-free mode is on
      */
     showState(state, handsFree) {
-        this._icon.icon_name = ICONS[state];
-        for (const name of Object.keys(ICONS))
+        for (const name of STATES)
             this._icon.remove_style_class_name(`yap-man-${name}`);
         this._icon.add_style_class_name(`yap-man-${state}`);
         this._handsFree.setToggleState(handsFree);

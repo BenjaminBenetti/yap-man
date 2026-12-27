@@ -9,8 +9,6 @@ import (
 )
 
 const (
-	// tail is recorded after the key is let go, so the last word is not cut off.
-	tail = 200 * time.Millisecond
 	// shortest is the least audio worth sending: anything less is a slip.
 	shortest = 300 * time.Millisecond
 	// judged is how much of the end of a turn the server gets to judge.
@@ -60,6 +58,7 @@ type session struct {
 	stop     context.CancelFunc
 	pcm      []byte
 	turns    *turn.Segmenter
+	ending   turn.Ending
 	talking  bool
 	stopping bool
 	pieces   int
@@ -113,6 +112,10 @@ func (e *Engine) Run(ctx context.Context, commands <-chan Command) {
 func (e *Engine) carryOut(ctx context.Context, command Command) {
 	switch command.Command {
 	case "start":
+		if e.session != nil && e.session.stopping {
+			// They are talking again already: the last recording ends here.
+			e.finishHold(e.session)
+		}
 		if e.session == nil {
 			e.start(ctx, command)
 		}
@@ -164,7 +167,7 @@ func (e *Engine) hear(ctx context.Context, from *session, pcm []byte) {
 	} else {
 		from.pcm = append(from.pcm, pcm...)
 		from.talking = true
-		if audio.Duration(from.pcm) >= longestHold {
+		if from.ending.Feed(pcm) || audio.Duration(from.pcm) >= longestHold {
 			e.finishHold(from)
 			return
 		}
@@ -221,7 +224,7 @@ func (e *Engine) finishTurn(from *session) {
 	e.submit(job{pcm: from.turns.Finish(), raw: from.raw, submit: true})
 }
 
-// stopSoon ends a recording, after the tail in hold mode.
+// stopSoon ends a recording; in hold mode, once the last word is over.
 func (e *Engine) stopSoon(ctx context.Context, from *session) {
 	if from.mode == HandsFree {
 		if from.talking {
@@ -234,7 +237,9 @@ func (e *Engine) stopSoon(ctx context.Context, from *session) {
 		return
 	}
 	from.stopping = true
-	time.AfterFunc(tail, func() {
+	from.ending.KeyUp()
+	// For when the microphone stops sending.
+	time.AfterFunc(turn.LongestEnding, func() {
 		e.send(ctx, func() {
 			if from == e.session {
 				e.finishHold(from)

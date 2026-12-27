@@ -44,8 +44,7 @@ start_sound() {
   mkdir -p "$XDG_RUNTIME_DIR/pulse"
   pulseaudio -n --daemonize=no --exit-idle-time=-1 --use-pid-file=no \
     -L "module-native-protocol-unix socket=$XDG_RUNTIME_DIR/pulse/native" \
-    -L "module-null-sink sink_name=browser sink_properties=device.description=Browser" \
-    -L "module-remap-source master=browser.monitor source_name=browser_microphone source_properties=device.description=Browser" &
+    -L "module-pipe-source source_name=browser_microphone file=$XDG_RUNTIME_DIR/microphone format=s16le rate=48000 channels=1 source_properties=device.description=Browser" &
   wait_for pactl set-default-source browser_microphone
 }
 

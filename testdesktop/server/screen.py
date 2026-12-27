@@ -20,6 +20,9 @@ BUTTONS = {0: 0x110, 1: 0x112, 2: 0x111}
 # Where the mouse is until the browser moves it.
 START = (10, 100)
 
+# The Linux input code of a key that does nothing by itself.
+LEFT_SHIFT = 42
+
 PIPELINE = (
     "pipewiresrc path={node} do-timestamp=true always-copy=true "
     "! video/x-raw,max-framerate=30/1 ! videoconvert ! jpegenc quality=85 "
@@ -119,9 +122,11 @@ class Screen:
         self._pipeline = Gst.parse_launch(PIPELINE.format(node=node))
         self._pipeline.get_by_name("pictures").connect("new-sample", self._picture)
         self._pipeline.set_state(Gst.State.PLAYING)
-        # GNOME ignores the first move, and a click after it would land in the
-        # top left corner.
+        # GNOME ignores the first move and the first key: a click would land in
+        # the top left corner, and a letter would be missing.
         self.move(*START)
+        self.key(LEFT_SHIFT, True)
+        self.key(LEFT_SHIFT, False)
 
     def _picture(self, sink: Gst.Element) -> Gst.FlowReturn:
         """Passes one picture on."""

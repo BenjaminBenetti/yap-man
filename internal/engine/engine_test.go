@@ -140,6 +140,14 @@ func (r *rig) expectNothing() {
 	}
 }
 
+// say plays audio and waits until the engine has heard it.
+func (r *rig) say(pcm []byte) {
+	r.t.Helper()
+	r.mic.audio <- pcm
+	r.mic.audio <- nil
+	time.Sleep(30 * time.Millisecond)
+}
+
 // start begins a recording.
 func (r *rig) start(mode Mode) {
 	r.t.Helper()
@@ -165,15 +173,33 @@ func noise(level byte, d time.Duration) []byte {
 func TestHold(t *testing.T) {
 	r := newRig(t, &fakeServer{})
 	r.start(Hold)
-	r.mic.audio <- noise(20, time.Second)
+	r.say(noise(20, time.Second))
 	r.commands <- Command{Command: "stop"}
 	r.expect(Event{Event: "state", State: Working})
-	r.mic.audio <- noise(20, 100*time.Millisecond) // the last word
+	r.say(noise(20, 600*time.Millisecond)) // the last word
+	r.mic.audio <- noise(0, time.Second)
 	r.expect(Event{Event: "text", Text: "text 1"})
 	r.expect(Event{Event: "state", State: Idle})
-	if got := r.server.got[0]; got != 1100*time.Millisecond {
+	if got := r.server.got[0]; got != 1860*time.Millisecond {
 		t.Errorf("the server got %v", got)
 	}
+}
+
+// TestHoldAgain checks that talking again at once gives a second text, and that
+// the first is kept.
+func TestHoldAgain(t *testing.T) {
+	r := newRig(t, &fakeServer{})
+	r.start(Hold)
+	r.say(noise(20, time.Second))
+	r.commands <- Command{Command: "stop"}
+	r.expect(Event{Event: "state", State: Working})
+	r.start(Hold)
+	r.expect(Event{Event: "text", Text: "text 1"})
+	r.say(noise(20, time.Second))
+	r.commands <- Command{Command: "stop"}
+	r.expect(Event{Event: "state", State: Working})
+	r.mic.audio <- noise(0, time.Second)
+	r.expect(Event{Event: "text", Text: "text 2"})
 }
 
 // TestSlip checks that a hold too short to say anything does nothing.
@@ -240,24 +266,26 @@ func TestHandsFreeSilence(t *testing.T) {
 func TestCancel(t *testing.T) {
 	r := newRig(t, &fakeServer{release: make(chan struct{})})
 	r.start(Hold)
-	r.mic.audio <- noise(20, time.Second)
+	r.say(noise(20, time.Second))
 	r.commands <- Command{Command: "cancel"}
 	r.expect(Event{Event: "state", State: Idle})
 
 	r.start(Hold)
-	r.mic.audio <- noise(20, time.Second)
+	r.say(noise(20, time.Second))
 	r.commands <- Command{Command: "stop"}
 	r.expect(Event{Event: "state", State: Working})
-	time.Sleep(2 * tail) // now the server is working on it
+	r.mic.audio <- noise(0, time.Second)
+	time.Sleep(100 * time.Millisecond) // now the server is working on it
 	r.commands <- Command{Command: "cancel"}
 	r.expect(Event{Event: "state", State: Idle})
 	r.expectNothing()
 
 	close(r.server.release)
 	r.start(Hold)
-	r.mic.audio <- noise(20, time.Second)
+	r.say(noise(20, time.Second))
 	r.commands <- Command{Command: "stop"}
 	r.expect(Event{Event: "state", State: Working})
+	r.mic.audio <- noise(0, time.Second)
 	r.expect(Event{Event: "text", Text: "text 1"})
 }
 

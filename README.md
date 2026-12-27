@@ -1,3 +1,5 @@
+<img src="extension/src/icons/yap-man.svg" alt="" width="96">
+
 # yap-man
 
 Yap Manager: self-hosted voice dictation for Linux. You ramble, it types.
@@ -6,8 +8,8 @@ Yap Manager: self-hosted voice dictation for Linux. You ramble, it types.
   keyboard focus. A tap is still a space.
 - **Super+Space** turns hands-free mode on and off: talk, and when you are done
   the text is typed and Enter is pressed.
-- The microphone in the top bar has switches for both, and turns red while it
-  listens.
+- The YM icon in the top bar has switches for both. It turns red while it
+  listens, and yellow while it works out the text.
 
 The recording goes to your own server, which turns it into text and tidies it up.
 

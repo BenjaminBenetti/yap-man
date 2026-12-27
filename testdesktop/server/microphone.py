@@ -1,42 +1,30 @@
-"""Plays the sound from the browser into the desktop's microphone."""
+"""Passes the sound from the browser on to the desktop's microphone."""
 
-import asyncio
+import fcntl
+import os
 
-# More than this waiting to be played means that it is falling behind: 1 s at 48 kHz.
-MOST_WAITING = 96_000
+# What the desktop's microphone expects, in 16-bit mono samples a second.
+RATE = 48_000
+
+# How much sound can wait for the desktop: 85 ms. More would only be a delay.
+MOST_WAITING = 8_192
 
 
 class Microphone:
-    """One browser's sound, 16-bit mono, played into the sink that the microphone listens to."""
+    """The pipe that PulseAudio reads the desktop's microphone from."""
 
-    def __init__(self, player: asyncio.subprocess.Process) -> None:
-        """Wraps a running player; use open."""
-        self._player = player
-
-    @classmethod
-    async def open(cls, rate: int) -> "Microphone":
-        """Starts playing sound of the given sample rate."""
-        return cls(
-            await asyncio.create_subprocess_exec(
-                "pacat",
-                "--playback",
-                "--raw",
-                "--format=s16le",
-                "--channels=1",
-                f"--rate={rate}",
-                "--latency-msec=40",
-                "--device=browser",
-                stdin=asyncio.subprocess.PIPE,
-            )
-        )
+    def __init__(self, path: str) -> None:
+        """Opens the pipe."""
+        self._pipe = os.open(path, os.O_WRONLY | os.O_NONBLOCK)
+        fcntl.fcntl(self._pipe, fcntl.F_SETPIPE_SZ, MOST_WAITING)
 
     def play(self, sound: bytes) -> None:
-        """Plays a piece of sound, or drops it if too much is waiting already."""
-        if self._player.stdin.transport.get_write_buffer_size() < MOST_WAITING:
-            self._player.stdin.write(sound)
+        """Passes on a piece of sound, or drops it if the desktop is not listening."""
+        try:
+            os.write(self._pipe, sound)
+        except BlockingIOError:
+            pass
 
-    async def close(self) -> None:
-        """Stops playing."""
-        if self._player.returncode is None:
-            self._player.terminate()
-        await self._player.wait()
+    def close(self) -> None:
+        """Closes the pipe."""
+        os.close(self._pipe)
