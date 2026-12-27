@@ -15,7 +15,7 @@ export class ModelRows {
         this._speed = new ChoiceRow(settings, `${name}-speed`, {
             title: 'Speed', subtitle: 'Faster uses up more of what your plan has. Not every model has every speed.',
         });
-        this._model.connect('notify::selected', () => this._offerForModel());
+        this._model.connect('chosen', () => this._offerForModel());
     }
 
     /**

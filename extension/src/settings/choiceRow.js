@@ -3,8 +3,13 @@ import GObject from 'gi://GObject';
 import Gtk from 'gi://Gtk';
 
 /** A setting with a list of values to choose from, which can change. */
-export const ChoiceRow = GObject.registerClass(
-class YapManChoiceRow extends Adw.ComboRow {
+export const ChoiceRow = GObject.registerClass({
+    Signals: {
+        // One of the choices is on now. Unlike notify::selected, this is not said
+        // while the list is being replaced, when an entry is on that nobody chose.
+        'chosen': {},
+    },
+}, class YapManChoiceRow extends Adw.ComboRow {
     /**
      * @param {Gio.Settings} settings - the extension's settings
      * @param {string} key - the text setting that is chosen
@@ -17,8 +22,10 @@ class YapManChoiceRow extends Adw.ComboRow {
         this._choices = [];
         this.connect('notify::selected', () => {
             const chosen = this._choices[this.selected];
-            if (chosen)
-                settings.set_string(key, chosen.id);
+            if (!chosen)
+                return;
+            settings.set_string(key, chosen.id);
+            this.emit('chosen');
         });
     }
 
