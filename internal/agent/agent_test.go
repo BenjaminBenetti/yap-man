@@ -126,11 +126,11 @@ func (d *desk) shows(want string) {
 
 const accepted = `{"type": "response", "id": "request", "success": true}`
 
-// TestPromptChoosesFirst sets the model, the effort and the speed before the
-// prompt, one after the other, and only when they change.
+// TestPromptChoosesFirst sets the model, the effort and the rest before the prompt,
+// one after the other, and only when they change.
 func TestPromptChoosesFirst(t *testing.T) {
 	d := start(t)
-	choices := Choices{Model: "gpt-a", Effort: "low", Speed: "ultrafast"}
+	choices := Choices{Model: "gpt-a", Effort: "low", Speed: "ultrafast", Shell: "off"}
 	d.commands <- Command{Command: "prompt", Text: "Open it.", Choices: choices}
 	d.sends(map[string]any{"type": "set_model", "provider": "openai", "modelId": "gpt-a"})
 	d.sendsNothing()
@@ -138,6 +138,8 @@ func TestPromptChoosesFirst(t *testing.T) {
 	d.sends(map[string]any{"type": "set_thinking_level", "level": "low"})
 	d.happens(accepted)
 	d.sends(map[string]any{"type": "prompt", "message": "/speed ultrafast"})
+	d.happens(accepted)
+	d.sends(map[string]any{"type": "prompt", "message": "/shell off"})
 	d.happens(accepted)
 	d.sends(map[string]any{"type": "prompt", "message": "Open it.", "streamingBehavior": "steer"})
 	d.happens(accepted)
@@ -195,6 +197,77 @@ func TestStop(t *testing.T) {
 		d.sends(map[string]any{"type": "clear_queue"})
 		d.sends(map[string]any{"type": "abort"})
 		d.happens(accepted)
+		d.sendsNothing()
+	}
+}
+
+// renewed is Pi's response once there is a new conversation.
+const renewed = `{"type": "response", "id": "request", "command": "new_session", "success": true}`
+
+// TestNewConversation drops the work in progress, and chooses everything again in
+// the new conversation.
+func TestNewConversation(t *testing.T) {
+	d := start(t)
+	choices := Choices{Model: "gpt-a", Shell: "on"}
+	d.commands <- Command{Command: "prompt", Text: "Play a song.", Choices: choices}
+	for _, want := range []map[string]any{{"type": "set_model"}, {"message": "/shell on"}, {"message": "Play a song."}} {
+		d.sends(want)
+		d.happens(accepted)
+	}
+	d.commands <- Command{Command: "new"}
+	d.sends(map[string]any{"type": "clear_queue"})
+	d.sends(map[string]any{"type": "abort"})
+	d.sends(map[string]any{"type": "new_session"})
+	d.commands <- Command{Command: "prompt", Text: "Hello.", Choices: choices}
+	d.sendsNothing()
+	go func() { d.pi.events <- renewed }()
+	d.shows(`{"event":"say","text":"New conversation"}`)
+	for _, want := range []map[string]any{{"type": "set_model"}, {"message": "/shell on"}, {"message": "Hello."}} {
+		d.sends(want)
+		d.happens(accepted)
+	}
+	d.sendsNothing()
+}
+
+// TestNewConversationByTool waits until the model is done, and then says the rest
+// of what the user asked for in the new conversation.
+func TestNewConversationByTool(t *testing.T) {
+	const asks = `{"type": "extension_ui_request", "id": "u1", "method": "input", "title": "yap-man:new-conversation", "placeholder": "{%s}"}`
+	tests := []struct {
+		name, request string
+		isStopped     bool
+		want          []map[string]any
+	}{
+		{"nothing else", ``, false, []map[string]any{{"type": "new_session"}}},
+		{
+			"and more", `\"request\": \"Open the mail.\"`, false,
+			[]map[string]any{{"type": "new_session"}, {"type": "prompt", "message": "Open the mail."}},
+		},
+		{"stopped", ``, true, nil},
+	}
+	for _, tt := range tests {
+		d := start(t)
+		go func() {
+			// The desktop shows it, but this is not about that.
+			var event json.RawMessage
+			for d.events.Decode(&event) == nil {
+			}
+		}()
+		d.happens(strings.Replace(asks, "%s", tt.request, 1))
+		if got := d.sends(map[string]any{"type": "extension_ui_response", "id": "u1"}); got["cancelled"] != nil {
+			t.Errorf("%s: got %v", tt.name, got)
+		}
+		d.sendsNothing()
+		if tt.isStopped {
+			d.commands <- Command{Command: "stop"}
+			d.sends(map[string]any{"type": "clear_queue"})
+			d.sends(map[string]any{"type": "abort"})
+		}
+		d.happens(`{"type": "agent_settled"}`)
+		for _, want := range tt.want {
+			d.sends(want)
+			d.happens(renewed)
+		}
 		d.sendsNothing()
 	}
 }

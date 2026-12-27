@@ -43,6 +43,8 @@ func executeAgent(command string, stdin io.Reader, stdout io.Writer) error {
 		return home.SignOut(ctx)
 	case "models":
 		return listModels(ctx, home, stdout)
+	case "new":
+		return home.StartOver()
 	case "run":
 		return runAgent(ctx, home, stdin, stdout)
 	}

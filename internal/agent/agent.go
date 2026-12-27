@@ -5,8 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"regexp"
 	"strings"
+
+	"github.com/BenjaminBenetti/yap-man/internal/spoken"
 )
 
 // desktopRequests are the titles of the requests that our tools make for the
@@ -17,11 +18,12 @@ var desktopRequests = map[string]string{
 	"yap-man:annotate": "annotate",
 }
 
+// newConversation is the title of the request that the tool for a new conversation
+// makes. It is for the Agent itself.
+const newConversation = "yap-man:new-conversation"
+
 // provider is what Pi calls OpenAI.
 const provider = "openai"
-
-// stopWords matches what someone says to stop the agent, and nothing else.
-var stopWords = regexp.MustCompile(`(?i)^\W*(stop|stop it|stop that|cancel|cancel that|abort)\W*$`)
 
 // Harness is a running Pi.
 type Harness interface {
@@ -47,6 +49,9 @@ type Agent struct {
 	said     string
 	// failure is why the last answer broke off; empty if it did not.
 	failure string
+	// opening is set once the model has asked for a new conversation, which starts
+	// when it is done with this one. It is the first thing to say there, if any.
+	opening *string
 }
 
 // request is a command to Pi that it answers with a response.
@@ -111,13 +116,15 @@ func (a *Agent) receive(ctx context.Context, events chan<- event) error {
 func (a *Agent) carryOut(command Command) error {
 	switch command.Command {
 	case "prompt":
-		if stopWords.MatchString(command.Text) {
+		if spoken.IsStop(command.Text) {
 			dropPictures(command.Screens.Pictures)
 			return a.stop()
 		}
 		return a.prompt(command)
 	case "stop":
 		return a.stop()
+	case "new":
+		return errors.Join(a.stop(), a.startOver(""))
 	case "done":
 		return a.done(command.ID, command.Result)
 	}
@@ -126,18 +133,7 @@ func (a *Agent) carryOut(command Command) error {
 
 // prompt passes on what the user said, after what they chose since the last time.
 func (a *Agent) prompt(command Command) error {
-	if model := command.Model; model != "" && model != a.chosen.Model {
-		a.requests = append(a.requests, request{"type": "set_model", "provider": provider, "modelId": model})
-		// Another model can start with another effort.
-		a.chosen.Effort = ""
-	}
-	if effort := command.Effort; effort != "" && effort != a.chosen.Effort {
-		a.requests = append(a.requests, request{"type": "set_thinking_level", "level": effort})
-	}
-	if speed := command.Speed; speed != "" && speed != a.chosen.Speed {
-		a.requests = append(a.requests, request{"type": "prompt", "message": "/speed " + speed})
-	}
-	a.chosen = command.Choices
+	a.choose(command.Choices)
 	// While Pi works, this reaches it after the tool that it is using now.
 	next := request{"type": "prompt", "message": command.Text, "streamingBehavior": "steer"}
 	// Without the pictures it can still look for itself.
@@ -146,6 +142,41 @@ func (a *Agent) prompt(command Command) error {
 		next["images"] = pictures
 	}
 	a.requests = append(a.requests, next)
+	return a.sendNext()
+}
+
+// choose tells Pi what the user chose, as far as it does not know yet.
+func (a *Agent) choose(choices Choices) {
+	if model := choices.Model; model != "" && model != a.chosen.Model {
+		a.requests = append(a.requests, request{"type": "set_model", "provider": provider, "modelId": model})
+		// Another model can start with another effort.
+		a.chosen.Effort = ""
+	}
+	if effort := choices.Effort; effort != "" && effort != a.chosen.Effort {
+		a.requests = append(a.requests, request{"type": "set_thinking_level", "level": effort})
+	}
+	if speed := choices.Speed; speed != "" && speed != a.chosen.Speed {
+		a.requests = append(a.requests, request{"type": "prompt", "message": "/speed " + speed})
+	}
+	if shell := choices.Shell; shell != "" && shell != a.chosen.Shell {
+		a.requests = append(a.requests, request{"type": "prompt", "message": "/shell " + shell})
+	}
+	a.chosen = choices
+}
+
+// startOver has Pi begin a new conversation. What waits is said in that one, after
+// opening if there is one.
+func (a *Agent) startOver(opening string) error {
+	a.opening = nil
+	waiting, choices := a.requests, a.chosen
+	// Pi does not take these along.
+	a.chosen = Choices{}
+	a.requests = []request{{"type": "new_session"}}
+	a.choose(choices)
+	if opening != "" {
+		a.requests = append(a.requests, request{"type": "prompt", "message": opening, "streamingBehavior": "steer"})
+	}
+	a.requests = append(a.requests, waiting...)
 	return a.sendNext()
 }
 
@@ -163,19 +194,22 @@ func (a *Agent) sendNext() error {
 
 // stop has Pi drop everything, also what was said but not yet looked at.
 func (a *Agent) stop() error {
-	a.requests = nil
+	a.requests, a.opening = nil, nil
 	return errors.Join(
 		a.harness.Send(request{"type": "clear_queue"}),
 		a.harness.Send(request{"type": "abort"}))
 }
 
+// reply is what a tool gets back for its request.
+type reply struct {
+	Text  string   `json:"text,omitempty"`
+	Error string   `json:"error,omitempty"`
+	Image *picture `json:"image,omitempty"`
+}
+
 // done tells a tool what came of its request.
 func (a *Agent) done(id string, result Result) error {
-	reply := struct {
-		Text  string   `json:"text,omitempty"`
-		Error string   `json:"error,omitempty"`
-		Image *picture `json:"image,omitempty"`
-	}{Text: result.Text, Error: result.Error}
+	reply := reply{Text: result.Text, Error: result.Error}
 	if result.Screenshot != "" {
 		image, err := takePicture(result.Screenshot)
 		if err != nil {
@@ -183,6 +217,11 @@ func (a *Agent) done(id string, result Result) error {
 		}
 		reply.Image = image
 	}
+	return a.reply(id, reply)
+}
+
+// reply answers a request of a tool.
+func (a *Agent) reply(id string, reply reply) error {
 	value, err := json.Marshal(reply)
 	if err != nil {
 		return err
@@ -200,6 +239,7 @@ type event struct {
 	Type string `json:"type"`
 	ID   string `json:"id"`
 	// With a response.
+	Command string `json:"command"`
 	Success bool   `json:"success"`
 	Error   string `json:"error"`
 	// With message_update.
@@ -254,6 +294,9 @@ func (a *Agent) handle(event event) error {
 			a.failure = ""
 		}
 		a.show(Event{State: Idle})
+		if a.opening != nil {
+			return a.startOver(*a.opening)
+		}
 	case "extension_ui_request":
 		return a.requested(event)
 	}
@@ -270,6 +313,9 @@ func (a *Agent) answered(event event) error {
 		a.emitter.Emit(Event{Event: "error", Message: reason(event.Error)})
 		// So that it is tried again.
 		a.chosen = Choices{}
+	} else if event.Command == "new_session" {
+		a.show(Event{State: Idle})
+		a.emitter.Emit(Event{Event: "say", Text: "New conversation"})
 	}
 	return a.sendNext()
 }
@@ -295,11 +341,27 @@ func (a *Agent) requested(event event) error {
 		a.emitter.Emit(Event{Event: name, ID: event.ID, Request: json.RawMessage(event.Placeholder)})
 		return nil
 	}
+	if event.Title == newConversation && event.Method == "input" {
+		return a.prepareToStartOver(event)
+	}
 	switch event.Method {
 	case "select", "confirm", "input", "editor":
 		return a.harness.Send(request{"type": "extension_ui_response", "id": event.ID, "cancelled": true})
 	}
 	return nil
+}
+
+// prepareToStartOver notes that the model wants a new conversation, as the user
+// asked. Pi has to be done with this one first.
+func (a *Agent) prepareToStartOver(event event) error {
+	var given struct {
+		Request string `json:"request"`
+	}
+	if err := json.Unmarshal([]byte(event.Placeholder), &given); err != nil {
+		return err
+	}
+	a.opening = &given.Request
+	return a.reply(event.ID, reply{Text: "The new conversation starts now."})
 }
 
 // reason returns what an error of Pi says to people. OpenAI's come with the JSON

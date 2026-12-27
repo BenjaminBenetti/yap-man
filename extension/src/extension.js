@@ -53,6 +53,7 @@ export default class YapManExtension extends Extension {
         this._enableControl();
         this._indicator.connect('hands-free-toggled', (_indicator, on) => this._dictation.setHandsFree(on));
         this._indicator.connect('control-toggled', (_indicator, on) => this._control.set(on));
+        this._indicator.connect('conversation-requested', () => this._control.startOver());
         this._indicator.connect('settings-requested', () => this.openPreferences());
         Main.panel.addToStatusArea(this.uuid, this._indicator);
 
@@ -127,6 +128,7 @@ export default class YapManExtension extends Extension {
                 this._dictation.setHandsFree(on);
                 this._indicator.showControl(on);
             },
+            onNotice: message => Main.notify('Yap Man', message),
             onFailure: (message, needsSettings) => {
                 Main.notifyError('Yap Man', message);
                 if (needsSettings)

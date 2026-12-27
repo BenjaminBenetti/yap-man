@@ -2,7 +2,8 @@
 // and turns what Pi reports into the little that the desktop shows.
 //
 //	GNOME extension            yap-man                    Pi
-//	  prompt, stop  ─────────►  Agent  ── commands ──►  model and tools
+//	  prompt, stop,
+//	  new           ─────────►  Agent  ── commands ──►  model and tools
 //	  state, say    ◄─────────         ◄── events ────
 //	  act, present,
 //	  annotate      ◄─────────         ◄── request ───  a tool of ours
@@ -26,11 +27,13 @@ type Choices struct {
 	Model  string `json:"model,omitempty"`
 	Effort string `json:"effort,omitempty"`
 	Speed  string `json:"speed,omitempty"`
+	// Shell is whether it can run commands: "on" or "off".
+	Shell string `json:"shell,omitempty"`
 }
 
 // Command is one line from the desktop.
 type Command struct {
-	// Command is "prompt", "stop" or "done".
+	// Command is "prompt", "stop", "done", or "new" for a new conversation.
 	Command string `json:"command"`
 	// Text is what the user said; with a prompt.
 	Text string `json:"text,omitempty"`

@@ -25,17 +25,27 @@ type Process struct {
 	input io.WriteCloser
 }
 
-// Start runs Pi in the folder dir. What goes wrong in it is written to log.
+// Start runs Pi in the folder dir, and goes on with the last conversation. What
+// goes wrong in it is written to log.
 func (h Home) Start(ctx context.Context, dir string, log io.Writer) (*Process, error) {
+	conversation, err := h.conversation()
+	if err != nil {
+		return nil, err
+	}
+	return h.start(ctx, dir, log, conversation...)
+}
+
+// start runs Pi with args, which say what to do with the conversation.
+func (h Home) start(ctx context.Context, dir string, log io.Writer, args ...string) (*Process, error) {
 	if err := h.writeExtension(); err != nil {
 		return nil, err
 	}
-	command := h.command(ctx, "--mode", "rpc", "--no-session",
+	command := h.command(ctx, append(args, "--mode", "rpc",
 		// Only what yap-man brings, not what happens to be in the folder.
 		"--no-context-files", "--no-skills", "--no-prompt-templates", "--no-approve", "--no-mcp",
 		"--extension", filepath.Join(h.extensionDir(), "index.js"),
 		"--system-prompt", filepath.Join(h.extensionDir(), "instructions.md"),
-		"--tools", tools)
+		"--tools", tools)...)
 	command.Dir = dir
 	command.Stderr = log
 	input, err := command.StdinPipe()

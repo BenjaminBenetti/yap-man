@@ -45,5 +45,9 @@
       <default>'standard'</default>
       <summary>How fast it answers: standard, or a service tier of OpenAI</summary>
     </key>
+    <key name="agent-shell" type="b">
+      <default>true</default>
+      <summary>Let it run commands in a shell</summary>
+    </key>
   </schema>
 </schemalist>

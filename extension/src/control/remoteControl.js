@@ -20,15 +20,17 @@ export class RemoteControl {
      * @param {Annotator} options.annotator - shows notes beside things on the screen
      * @param {ControlSign} options.sign - shows what goes on
      * @param {Function} options.onToggle - called when it was turned on or off
+     * @param {Function} options.onNotice - called with something to tell the user while it is off
      * @param {Function} options.onFailure - called when it cannot go on, with a message for
      *     the user and whether the settings can fix it
      */
-    constructor({settings, computer, presenter, annotator, sign, onToggle, onFailure}) {
+    constructor({settings, computer, presenter, annotator, sign, onToggle, onNotice, onFailure}) {
         this._computer = computer;
         this._presenter = presenter;
         this._annotator = annotator;
         this._sign = sign;
         this._onToggle = onToggle;
+        this._onNotice = onNotice;
         this._onFailure = onFailure;
         this._isOn = false;
         this._isListening = false;
@@ -45,7 +47,7 @@ export class RemoteControl {
             },
             onAnnotate: request => annotator.annotate(request),
             onState: state => this._showAgent(state),
-            onSay: text => this._sign.say(text),
+            onSay: text => this._say(text),
             onError: message => this._sign.say(message, true),
             onEnd: (message, needsSettings) => {
                 this.set(false);
@@ -90,6 +92,17 @@ export class RemoteControl {
             this._sign.dismiss();
         }
         this._onToggle(on);
+    }
+
+    /** Begins a new conversation. Otherwise the last one goes on, also after turning it off and on. */
+    async startOver() {
+        try {
+            await this._agent.startOver();
+            if (!this._isOn)
+                this._onNotice('Computer control starts a new conversation the next time you turn it on.');
+        } catch (error) {
+            this._onFailure(error.message, false);
+        }
     }
 
     /**
@@ -173,13 +186,19 @@ export class RemoteControl {
         // What was still to do on the screen was for something that is over.
         if (state.state === 'idle') {
             this._computer.stop();
-            this._answerTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ANSWER_MS, () => {
-                this._answerTimer = 0;
-                this._sign.say('');
-                return GLib.SOURCE_REMOVE;
-            });
+            this._startTimer();
         }
         this._show();
+    }
+
+    /**
+     * @param {string} text - what the agent says
+     */
+    _say(text) {
+        this._sign.say(text);
+        // It can also say something while it does nothing.
+        if (this._agentState.state === 'idle')
+            this._startTimer();
     }
 
     /** Shows what the agent does, or if it does nothing, whether it listens. */
@@ -190,6 +209,16 @@ export class RemoteControl {
             this._sign.showState(this._isListening ? 'listening' : 'muted');
         else
             this._sign.showState(state, tool, label);
+    }
+
+    /** Has the answer go after a while. */
+    _startTimer() {
+        this._stopTimer();
+        this._answerTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ANSWER_MS, () => {
+            this._answerTimer = 0;
+            this._sign.say('');
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     /** Forgets the time until the answer goes. */

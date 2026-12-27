@@ -93,6 +93,8 @@ func describe(name string, args json.RawMessage) (Tool, string) {
 			return Notes, "Removing the notes"
 		}
 		return Notes, "Adding notes"
+	case "new_conversation":
+		return Unknown, "Starting a new conversation"
 	case "codemode":
 		return Shell, "Running a script"
 	default:

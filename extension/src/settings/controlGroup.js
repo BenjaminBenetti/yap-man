@@ -1,11 +1,12 @@
 import Adw from 'gi://Adw';
+import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
 import Gtk from 'gi://Gtk';
 
 import {Account} from './account.js';
 import {ChoiceRow} from './choiceRow.js';
 
-/** The part of the settings window about computer control: the account and the model. */
+/** The part of the settings window about computer control: the account, the model and what it may use. */
 export const ControlGroup = GObject.registerClass(
 class YapManControlGroup extends Adw.PreferencesGroup {
     /**
@@ -15,7 +16,7 @@ class YapManControlGroup extends Adw.PreferencesGroup {
         super._init({
             title: 'Computer control',
             description: 'Shift+Super+Space turns it on and off. While it is on, an agent does what you say: it sees ' +
-                'the screen, uses the mouse and the keyboard, runs commands and writes files.',
+                'the screen, uses the mouse and the keyboard, and reads and writes files.',
         });
         this._account = new Account();
         // Messages can hold characters that mean something in markup.
@@ -29,7 +30,11 @@ class YapManControlGroup extends Adw.PreferencesGroup {
         this._speed = new ChoiceRow(settings, 'agent-speed', {
             title: 'Speed', subtitle: 'Faster uses up more of what your plan has. Not every model has every speed.',
         });
-        for (const row of [this._status, this._model, this._effort, this._speed])
+        this._shell = new Adw.SwitchRow({
+            title: 'Shell', subtitle: 'It can run commands. Counts from the next thing you say.',
+        });
+        settings.bind('agent-shell', this._shell, 'active', Gio.SettingsBindFlags.DEFAULT);
+        for (const row of [this._status, this._model, this._effort, this._speed, this._shell])
             this.add(row);
         this._model.connect('notify::selected', () => this._offerForModel());
         this._button.connect('clicked', () => this._press());

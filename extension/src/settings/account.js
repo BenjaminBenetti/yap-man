@@ -1,6 +1,6 @@
 import Gio from 'gi://Gio';
 
-import {runProgram} from './runProgram.js';
+import {runProgram} from '../engine/runProgram.js';
 
 /** The ChatGPT account that computer control uses. Pi keeps it; see internal/pi. */
 export class Account {

@@ -83,10 +83,21 @@ how hard it thinks and how fast it runs, from what your account has.
   and it stops.
 - **Super+Space** mutes the microphone and unmutes it; the sign shows a slash
   through the logo. The agent goes on with its work meanwhile.
-- **Shift+Super+Space** ends it at once, whatever it is doing. The next time
-  starts a new conversation.
+- **Shift+Super+Space** ends it at once, whatever it is doing.
+- **It remembers.** The next time goes on with the same conversation, also after
+  a restart. To start with a clean slate, say "new conversation", or choose **New
+  conversation** in the menu of the YM icon.
+- **Take your time.** It waits until you have been quiet for a few seconds, so
+  you can think in the middle of a sentence. "Stop" does not wait.
 
 The files it makes go to the folder `yap` in your home folder, unless you say where.
+Conversations are kept in `~/.local/share/yap-man/agent/conversations`: what was
+said and done in words, and never the pictures of your screen. Delete that folder
+to be rid of them all.
+
+Turn off **Shell** in the settings if it should not run commands. It still has the
+screen, the keyboard and the mouse then, so this is no lock: it is told not to use
+a terminal window instead, but nothing keeps it from doing so.
 
 The agent can do whatever you can do on your computer, without asking first. What
 you say to it and pictures of your screen go to OpenAI, and what is on the screen

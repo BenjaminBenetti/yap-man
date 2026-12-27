@@ -1,4 +1,5 @@
 import {ProgramProcess, yapMan} from '../engine/programProcess.js';
+import {runProgram} from '../engine/runProgram.js';
 
 /**
  * The agent that controls the computer: it is told what to do, and has it done.
@@ -32,7 +33,7 @@ export class Agent {
         this._process = new ProgramProcess(yapMan('agent', 'run'), event => this._handle(event));
     }
 
-    /** Gets ready, with nothing said yet. */
+    /** Gets ready, and goes on with the last conversation. */
     start() {
         this._process.start();
     }
@@ -49,10 +50,22 @@ export class Agent {
             model: this._settings.get_string('agent-model'),
             effort: this._settings.get_string('agent-effort'),
             speed: this._settings.get_string('agent-speed'),
+            shell: this._settings.get_boolean('agent-shell') ? 'on' : 'off',
         });
     }
 
-    /** Ends it, and forgets what was said. */
+    /**
+     * Drops what it is doing, and begins a new conversation. If it is not running, it does
+     * so the next time.
+     */
+    async startOver() {
+        if (this._process.isRunning)
+            this._process.send({command: 'new'});
+        else
+            await runProgram(['agent', 'new']);
+    }
+
+    /** Ends it. The next time, it still knows what was said. */
     stop() {
         this._process.stop();
     }

@@ -89,7 +89,7 @@ func describeModel(model openaimodels.Model) addedModel {
 func (h Home) knownModels(ctx context.Context) (map[string]bool, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	process, err := h.Start(ctx, h.agentDir(), io.Discard)
+	process, err := h.start(ctx, h.agentDir(), io.Discard, "--no-session")
 	if err != nil {
 		return nil, err
 	}

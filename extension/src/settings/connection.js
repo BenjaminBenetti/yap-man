@@ -1,6 +1,6 @@
 import GLib from 'gi://GLib';
 
-import {runProgram} from './runProgram.js';
+import {runProgram} from '../engine/runProgram.js';
 
 const FILE = GLib.build_filenamev([GLib.get_user_config_dir(), 'yap-man', 'config.json']);
 

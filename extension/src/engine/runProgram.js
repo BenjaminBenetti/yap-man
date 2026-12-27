@@ -1,6 +1,6 @@
 import Gio from 'gi://Gio';
 
-import {PROGRAM} from '../engine/program.js';
+import {PROGRAM} from './program.js';
 
 /**
  * Runs one command of the yap-man program until it is done.

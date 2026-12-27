@@ -32,6 +32,7 @@ const usage = `usage: yap-man <command>
   agent login         sign in with ChatGPT, for controlling the computer
   agent logout        forget the ChatGPT account
   agent models        list the models that the account can use, as JSON
+  agent new           have the next "agent run" start a new conversation
 
   engine              record and transcribe; run by the GNOME extension
   agent run           control the computer; run by the GNOME extension

@@ -30,6 +30,13 @@ export class ProgramProcess {
         this._onEvent = onEvent;
     }
 
+    /**
+     * @returns {boolean} whether the program is running
+     */
+    get isRunning() {
+        return Boolean(this._process);
+    }
+
     /** Starts the program, unless it is running. */
     start() {
         try {

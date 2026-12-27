@@ -17,6 +17,7 @@ export const Indicator = GObject.registerClass({
     Signals: {
         'hands-free-toggled': {param_types: [GObject.TYPE_BOOLEAN]},
         'control-toggled': {param_types: [GObject.TYPE_BOOLEAN]},
+        'conversation-requested': {},
         'settings-requested': {},
     },
 }, class YapManIndicator extends PanelMenu.Button {
@@ -40,6 +41,7 @@ export const Indicator = GObject.registerClass({
         this._control = new PopupMenu.PopupSwitchMenuItem('Computer control', false);
         this._control.connect('toggled', (_item, on) => this.emit('control-toggled', on));
         this.menu.addMenuItem(this._control);
+        this._addButton('New conversation', 'document-new-symbolic', 'conversation-requested');
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this._addSettingSwitch(settings, 'press-enter', 'Press Enter when hands-free');
         this.menu.addMenuItem(new ChoiceMenuItem(settings, 'wording', 'Clean up', [
@@ -48,9 +50,7 @@ export const Indicator = GObject.registerClass({
             ['convey', 'Convey'],
         ]));
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        const open = new PopupMenu.PopupImageMenuItem('Settings', 'emblem-system-symbolic');
-        open.connect('activate', () => this.emit('settings-requested'));
-        this.menu.addMenuItem(open);
+        this._addButton('Settings', 'emblem-system-symbolic', 'settings-requested');
         this.showState('idle', false);
     }
 
@@ -70,6 +70,17 @@ export const Indicator = GObject.registerClass({
      */
     showControl(on) {
         this._control.setToggleState(on);
+    }
+
+    /**
+     * @param {string} label - what the button says
+     * @param {string} icon - the name of its icon
+     * @param {string} signal - what is emitted when it is clicked
+     */
+    _addButton(label, icon, signal) {
+        const item = new PopupMenu.PopupImageMenuItem(label, icon);
+        item.connect('activate', () => this.emit(signal));
+        this.menu.addMenuItem(item);
     }
 
     /**
