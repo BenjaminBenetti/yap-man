@@ -5,18 +5,16 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {Tone} from '../glass/tone.js';
-
 // How far from the corner of the monitor.
 const MARGIN = 8;
 
-const SIZE = 18;
-const FAINT = 115;
+const SIZE = 16;
+const FAINT = 140;
 const FADE_MS = 500;
 
 /**
  * What is left of the sign of computer control while there is nothing to show: a small,
- * faint logo in the top left corner, which says that it is still on.
+ * faint box with the logo in the top left corner, which says that it is still on.
  */
 export const ControlMark = GObject.registerClass(
 class YapManControlMark extends St.Icon {
@@ -30,13 +28,7 @@ class YapManControlMark extends St.Icon {
         [this._plainLogo, this._mutedLogo] = [logo, mutedLogo].map(path => Gio.icon_new_for_string(path));
         this._isShown = false;
         this._isMuted = false;
-        this._isOverLight = false;
         overlay.add(this);
-        const tone = new Tone(this, overlay.actor, isLight => {
-            this._isOverLight = isLight;
-            this._updateLook();
-        });
-        this.connect('destroy', () => tone.destroy());
     }
 
     /**
@@ -69,11 +61,10 @@ class YapManControlMark extends St.Icon {
         });
     }
 
-    /** Shows whether anybody is heard, in a color that stands out from what is behind. */
+    /** Shows whether anybody is heard. */
     _updateLook() {
         this.gicon = this._isMuted ? this._mutedLogo : this._plainLogo;
-        this.style_class = `yap-man-control-mark yap-man-${this._isMuted ? 'muted' : 'listening'}` +
-            `${this._isOverLight ? ' yap-man-light' : ''}`;
+        this.style_class = `yap-man-control-mark yap-man-${this._isMuted ? 'muted' : 'listening'}`;
     }
 
     /**

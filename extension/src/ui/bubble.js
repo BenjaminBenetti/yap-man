@@ -5,31 +5,28 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {allWindows} from '../glass/backdrop.js';
-import {Glass} from '../glass/glass.js';
+import {Frame} from './frame.js';
 import {monitorInUse} from './monitorInUse.js';
 import {onStage} from './onStage.js';
 
 // How far from the bottom of the monitor.
 const MARGIN = 48;
 
-const RADIUS = 26;
-
 const FADE_MS = 140;
 
 // How many letters of a draft there is room for.
 const LONGEST = 240;
 
-// What it says while there are no words yet.
-const HINTS = {listening: 'Listening', working: 'Finishing'};
+// The title of the box.
+const TITLES = {listening: 'listening', working: 'finishing'};
 
 /**
- * Shows what is being said at the bottom of the monitor in use, on glass.
+ * Shows what is being said at the bottom of the monitor in use.
  *
- *   ╭────────────────────────────────╮
+ *   ┌─ listening ────────────────────┐
  *   │ so I think we should do that a │
  *   │ bit later ▅                    │
- *   ╰────────────────────────────────╯
+ *   └────────────────────────────────┘
  *
  * The sign is not part of the text, since the words must not move with the voice:
  * another font draws it, which can be higher. There is always room for it on the
@@ -58,22 +55,23 @@ class YapManBubble extends St.BoxLayout {
         this.add_child(this._words);
         this.add_child(this._sign);
         overlay.add(this);
-        new Glass(allWindows(), {radius: RADIUS}).follow(this, overlay.actor);
+        this._frame = new Frame(this, overlay, TITLES.listening);
     }
 
     /**
      * Shows text and a sign at the bottom of the monitor with the focused window, or
      * above the line that is being typed if that is there.
      *
-     * @param {string} text - the draft; an empty one shows a hint
+     * @param {string} text - the draft
      * @param {string} sign - the block or the spinner
      * @param {string} state - listening or working
      * @param {object|null} cursor - where the text cursor is: x, y, width and height
-     * @param {string} [hint] - what to say while there is no text, instead of what it usually says
+     * @param {string} [hint] - what to say while there is no text
      */
-    showDraft(text, sign, state, cursor, hint = HINTS[state]) {
+    showDraft(text, sign, state, cursor, hint = '') {
         const letters = [...text];
         const end = letters.length > LONGEST ? `…${letters.slice(-LONGEST).join('')}` : text;
+        this._frame.setTitle(TITLES[state]);
         this._words.style_class = end ? null : 'yap-man-hint';
         this._say(end || hint);
         this._sign.style_class = `yap-man-sign yap-man-${state}`;

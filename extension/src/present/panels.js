@@ -3,7 +3,6 @@ import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 
 import {ProgramProcess} from '../engine/programProcess.js';
-import {isLight} from '../glass/brightness.js';
 import {Panel} from './panel.js';
 
 // How long a page may take to show.
@@ -12,7 +11,7 @@ const TIMEOUT_MS = 12000;
 const LINKS = /^(https?|mailto):/i;
 
 /**
- * Pages on glass, on top of the apps:
+ * Pages in panels of dark glass, on top of the apps:
  *
  *   show ─► viewer.js, in a process of its own ─► a window ─► Panel
  *
@@ -21,9 +20,9 @@ const LINKS = /^(https?|mailto):/i;
 export class Panels {
     /**
      * @param {string} viewer - path of viewer.js
-     * @param {object} look - how the glass looks, see Panel; the radius is as in viewer.js
+     * @param {object} [look] - how they look, see Panel
      */
-    constructor(viewer, look) {
+    constructor(viewer, look = {}) {
         this._viewer = viewer;
         this._look = look;
         this._entries = new Map();
@@ -96,19 +95,6 @@ export class Panels {
      */
     get(id) {
         return this._entries.get(id)?.panel ?? undefined;
-    }
-
-    /**
-     * Makes a panel and its page light where it is light behind them.
-     *
-     * @param {string} id - which one
-     * @param {object} area - where it goes: x, y, width, height
-     */
-    async suit(id, area) {
-        const light = await isLight(area, null, false);
-        this.get(id)?.setLight(light);
-        if (this._entries.has(id))
-            this._process.send({command: 'suit', id, isLight: light});
     }
 
     /**

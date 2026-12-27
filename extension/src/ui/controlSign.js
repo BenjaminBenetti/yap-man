@@ -6,22 +6,21 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {allWindows} from '../glass/backdrop.js';
-import {Glass} from '../glass/glass.js';
+import {Frame} from './frame.js';
 import {monitorInUse} from './monitorInUse.js';
 
 // How far from the top of the monitor.
-const MARGIN = 14;
+const MARGIN = 20;
 
-const RADIUS = 26;
+const TITLE = 'yap man';
 
 const FADE_MS = 160;
 const SLOW_FADE_MS = 500;
 const PULSE_MS = 700;
 const DIMMED = 90;
 
-const LOGO_SIZE = 26;
-const ICON_SIZE = 18;
+const LOGO_SIZE = 24;
+const ICON_SIZE = 16;
 const SMALL_ICON_SIZE = 14;
 
 /** What each thing it can be doing looks like: the color of the logo, an icon and words. */
@@ -59,11 +58,12 @@ const BACKGROUND = {icon: 'content-loading-symbolic', label: 'Thinking'};
  * agent is doing, and what it says. The logo has the colors that it has in the top bar,
  * and a slash while nobody is heard. When there is nothing else to say, that is all.
  *
- *   ╭──────────────────────────────╮
- *   │ (YM)  ⌨  Typing              │
+ *   ┌─ yap man ─────────────────────┐
+ *   │ (YM)  ⌨  Typing               │
  *   │ I opened the page you wanted. │
- *   │ >_  Running make test        │  what goes on in the background
- *   ╰──────────────────────────────╯
+ *   │ ───────────────────────────── │
+ *   │ >_  Running make test         │  what goes on in the background
+ *   └───────────────────────────────┘
  */
 export const ControlSign = GObject.registerClass(
 class YapManControlSign extends St.BoxLayout {
@@ -77,7 +77,7 @@ class YapManControlSign extends St.BoxLayout {
             visible: false, reactive: false, opacity: 0, style_class: 'yap-man-control',
             orientation: Clutter.Orientation.VERTICAL,
         });
-        const row = new St.BoxLayout({style_class: 'yap-man-control-row', x_align: Clutter.ActorAlign.CENTER});
+        const row = new St.BoxLayout({style_class: 'yap-man-control-row'});
         [this._plainLogo, this._mutedLogo] = [logo, mutedLogo].map(path => Gio.icon_new_for_string(path));
         this._logo = new St.Icon({gicon: this._plainLogo, icon_size: LOGO_SIZE});
         this._icon = new St.Icon({
@@ -93,9 +93,7 @@ class YapManControlSign extends St.BoxLayout {
             line_wrap_mode: Pango.WrapMode.WORD_CHAR,
             ellipsize: Pango.EllipsizeMode.NONE,
         });
-        this._background = new St.BoxLayout({
-            style_class: 'yap-man-control-background', x_align: Clutter.ActorAlign.CENTER, visible: false,
-        });
+        this._background = new St.BoxLayout({style_class: 'yap-man-control-background', visible: false});
         this._backgroundIcon = new St.Icon({icon_size: SMALL_ICON_SIZE, y_align: Clutter.ActorAlign.CENTER});
         this._backgroundLabel = new St.Label({y_align: Clutter.ActorAlign.CENTER});
         this._background.add_child(this._backgroundIcon);
@@ -106,7 +104,7 @@ class YapManControlSign extends St.BoxLayout {
         this._look = null;
         this._monitor = -1;
         overlay.add(this);
-        new Glass(allWindows(), {radius: RADIUS}).follow(this, overlay.actor);
+        new Frame(this, overlay, TITLE);
     }
 
     /**

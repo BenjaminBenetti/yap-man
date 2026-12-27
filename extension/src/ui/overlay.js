@@ -6,8 +6,9 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
  * The layer with our own signs, on top of all windows. Pictures of the screen can
  * leave it out as a whole, whatever the signs in it are doing.
  *
- *   overlay ─┬─ bubble, on glass
- *            ├─ sign of computer control, on glass
+ *   overlay ─┬─ bubble, in a frame
+ *            ├─ sign of computer control, in a frame
+ *            ├─ mark that is left of the sign
  *            └─ ripple
  */
 export class Overlay {

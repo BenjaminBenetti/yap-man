@@ -2,7 +2,6 @@ import GLib from 'gi://GLib';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {Slate} from '../glass/slate.js';
 import {monitorInUse} from '../ui/monitorInUse.js';
 import {arrange, CENTER, FULL, isOverlapping, isPlace, roomFor} from './arrangement.js';
 import {Dismissal} from './dismissal.js';
@@ -11,8 +10,8 @@ import {ABOVE} from './sheetStyle.js';
 
 const ID = 'yap-man-sheet';
 
-// The radius is as in viewer.js. The title of the page is on the frame, half above it.
-const LOOK = {Material: Slate, radius: 5, blur: 26, margin: 64, above: ABOVE};
+// The title of the page is on the frame, half above it.
+const LOOK = {margin: 64, above: ABOVE};
 
 // What a sheet is called that got no name.
 const UNNAMED = 'page';

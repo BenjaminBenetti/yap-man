@@ -16,14 +16,15 @@ const BEYOND = 12;
 export class Panel {
     /**
      * @param {Meta.Window} window - the window
-     * @param {object} look - how the glass looks, see Glass
+     * @param {object} look - how it looks
      * @param {number} [look.above] - how much of the page is above the glass
+     * @param {number} [look.margin] - room around the glass for its shadow, see Glass
      * @param {object} report - what to call
      * @param {Function} report.getPlace - returns where to put it, {x, y}; with isFull if it is
      *     all of the monitor there, also of the top bar
      * @param {Function} [report.onResize] - called with its width and height when they change
      */
-    constructor(window, {above = 0, ...look}, {getPlace, onResize}) {
+    constructor(window, {above = 0, margin}, {getPlace, onResize}) {
         this._window = window;
         this._above = above;
         this._getPlace = getPlace;
@@ -41,19 +42,12 @@ export class Panel {
         }, this);
         this._actor.set({opacity: 0});
         this._actor.set_pivot_point(0.5, 0.5);
-        this._glass = new Glass(new BehindWindow(this._actor), look);
+        this._glass = new Glass(new BehindWindow(this._actor), margin);
         this._actor.insert_child_at_index(this._glass, 0);
         window.connectObject('size-changed', () => {
             onResize?.(this.area);
             this.place();
         }, this);
-    }
-
-    /**
-     * @param {boolean} isLight - whether its glass is light
-     */
-    setLight(isLight) {
-        this._glass.setLight(isLight);
     }
 
     /** Lets people see it. */

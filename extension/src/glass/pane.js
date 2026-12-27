@@ -1,8 +1,9 @@
+import Cogl from 'gi://Cogl';
 import GObject from 'gi://GObject';
 import Shell from 'gi://Shell';
 
 // All sizes are in pixels of the stage. A monitor with a scale has smaller ones: glass_pixel.
-const SHAPE = `
+const DECLARATIONS = `
 uniform sampler2D glass_behind;
 uniform vec2 glass_size;
 uniform float glass_margin;
@@ -16,13 +17,36 @@ float glass_distance(vec2 place) {
 }
 `;
 
-/**
- * Cuts a pane with round corners out of what it is put on, with room around it for a
- * shadow. What the pane is made of is up to those that extend this.
+/*
+ * Nearly black, so that text is as easy to read on top of a white page as anywhere. What
+ * is behind only shines through a little. The frame is one line, as in a terminal.
  */
-export const Pane = GObject.registerClass({
-    GTypeFlags: GObject.TypeFlags.ABSTRACT,
-}, class YapManPane extends Shell.GLSLEffect {
+const CODE = `
+vec2 uv = cogl_tex_coord_in[0].xy;
+vec2 place = (uv - 0.5) * glass_size;
+float edge = glass_distance(place);
+float soft = 0.5 * glass_pixel;
+
+vec3 color = mix(texture2D(glass_behind, uv).rgb, vec3(0.051, 0.051, 0.047), 0.92);
+float line = smoothstep(-1.0 - soft, -1.0 + soft, edge);
+color = mix(color, vec3(0.392, 0.365, 0.294), line);
+
+// Around that, a thin dark line that sets it off from what is light, and a wide shadow.
+float inside = 1.0 - smoothstep(-soft, soft, edge);
+float rim = 0.8 * (1.0 - smoothstep(1.0 - soft, 1.0 + soft, edge));
+float away = glass_distance(place - vec2(0.0, glass_margin * 0.2)) / (glass_margin * 0.75);
+float shade = 1.0 - smoothstep(-0.45, 1.0, away);
+float shadow = 0.4 * shade * shade;
+float alpha = inside + (1.0 - inside) * max(rim, shadow);
+cogl_color_out = vec4(color * inside, alpha) * cogl_color_in.a;
+`;
+
+/**
+ * Cuts a dark pane with a thin frame out of what it is put on, like the window of a
+ * terminal, with room around it for a shadow. It looks the same on anything.
+ */
+export const Pane = GObject.registerClass(
+class YapManPane extends Shell.GLSLEffect {
     /**
      * @param {number} margin - how much room there is around the pane
      */
@@ -44,26 +68,9 @@ export const Pane = GObject.registerClass({
         this.queue_repaint();
     }
 
-    /**
-     * Suits it to the color of the text on it. Not every kind has to change for that.
-     *
-     * @param {boolean} _isLight - whether it is for black text, and not for white text
-     */
-    setLight(_isLight) {
-    }
-
-    /**
-     * @returns {{hook: Cogl.SnippetHook, declarations: string, code: string}} draws it: sets
-     *     cogl_color_out, and can use what is in SHAPE
-     */
-    _getShader() {
-        throw new Error('Each kind of pane has its own.');
-    }
-
-    /** Called once for each kind, as all of a kind share the shader. */
+    /** Called once, as all of them share the shader. */
     vfunc_build_pipeline() {
-        const {hook, declarations, code} = this._getShader();
-        this.add_glsl_snippet(hook, `${SHAPE}${declarations}`, code, true);
+        this.add_glsl_snippet(Cogl.SnippetHook.FRAGMENT, DECLARATIONS, CODE, true);
     }
 
     /**

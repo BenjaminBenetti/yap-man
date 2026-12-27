@@ -1,23 +1,30 @@
-.yap-man-listening { color: #ff6b6b; }
-.yap-man-working { color: #f6c945; }
-.yap-man-muted { color: #a9a9b4; }
+/*
+ * Everything looks like a program in a terminal: nearly black, amber, thin frames with the
+ * title on the line. The glass draws the frames of what is on it, see glass/pane.js. The
+ * colors are those of present/terminalStyle.js, too.
+ */
+.yap-man-listening { color: #f0806c; }
+.yap-man-working { color: #e9b949; }
+.yap-man-muted { color: #aca591; }
+.yap-man-title {
+    padding: 0 8px;
+    height: 20px;
+    border-radius: 3px;
+    background-color: #11100f;
+    color: #e9b949;
+    font-family: "Adwaita Mono", monospace;
+    font-size: 14px;
+    font-weight: 600;
+}
 .yap-man-bubble {
+    min-width: 116px;
     max-width: 860px;
-    padding: 14px 24px;
-    color: #ffffff;
-    font-size: 1.2em;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
-    transition-duration: 200ms;
+    padding: 17px 20px 14px;
+    color: #e8e4da;
+    font-family: "Adwaita Mono", monospace;
+    font-size: 16px;
 }
-.yap-man-choice {
-    padding: 2px;
-    border-radius: 99px;
-    background-color: rgba(128, 128, 128, 0.25);
-}
-.yap-man-choice-button { padding: 3px 11px; border-radius: 99px; }
-.yap-man-choice-button:hover, .yap-man-choice-button:focus { background-color: rgba(128, 128, 128, 0.35); }
-.yap-man-choice-button:checked { background-color: -st-accent-color; color: -st-accent-fg-color; }
-.yap-man-hint { color: rgba(255, 255, 255, 0.72); }
+.yap-man-hint { color: #aca591; }
 .yap-man-sign {
     width: 0.7em;
     height: 1.3em;
@@ -26,38 +33,68 @@
     font-size: 0.9em;
 }
 .yap-man-control {
-    max-width: 620px;
-    padding: 12px 21px;
-    color: #ffffff;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
-    transition-duration: 200ms;
+    min-width: 150px;
+    max-width: 660px;
+    padding: 17px 20px 13px;
+    color: #e8e4da;
+    font-family: "Adwaita Mono", monospace;
+    font-size: 15px;
 }
-.yap-man-control-row { spacing: 11px; icon-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); }
-.yap-man-control-tool, .yap-man-control .yap-man-muted { color: rgba(255, 255, 255, 0.88); }
-.yap-man-control-answer { padding: 8px 2px 2px; font-size: 1.1em; }
-.yap-man-control-error { color: #ff8585; }
-.yap-man-control-background { padding: 7px 2px 0; spacing: 8px; font-size: 0.92em; color: rgba(255, 255, 255, 0.78); }
-.yap-man-control-mark { icon-shadow: 0 0 2px rgba(0, 0, 0, 0.6); }
-.yap-man-control-mark.yap-man-muted { color: #ffffff; }
-.yap-man-light { color: #17171c; text-shadow: 0 0 3px rgba(255, 255, 255, 0.5); }
-.yap-man-light .yap-man-control-row { icon-shadow: none; }
-.yap-man-control-mark.yap-man-light { icon-shadow: none; }
-.yap-man-control-mark.yap-man-light.yap-man-muted { color: #17171c; }
-.yap-man-control-mark.yap-man-light.yap-man-listening { color: #d3232a; }
-.yap-man-light .yap-man-listening { color: #d3232a; }
-.yap-man-light .yap-man-working { color: #a56400; }
-.yap-man-light.yap-man-control .yap-man-muted { color: rgba(20, 20, 28, 0.72); }
-.yap-man-light .yap-man-hint { color: rgba(20, 20, 28, 0.7); }
-.yap-man-light .yap-man-control-tool { color: rgba(20, 20, 28, 0.8); }
-.yap-man-light .yap-man-control-error { color: #c4262b; }
-.yap-man-light .yap-man-control-background { color: rgba(20, 20, 28, 0.72); }
+.yap-man-control-row { spacing: 11px; }
+.yap-man-control-tool { color: #aca591; }
+.yap-man-control-answer { padding: 9px 0 2px; }
+.yap-man-control-error { color: #f0806c; }
+.yap-man-control-background {
+    margin-top: 9px;
+    padding-top: 9px;
+    border-top: 1px solid #4a463b;
+    spacing: 8px;
+    font-size: 14px;
+    color: #aca591;
+}
+.yap-man-control-mark {
+    padding: 4px 7px;
+    border: 1px solid #645d4b;
+    border-radius: 4px;
+    background-color: rgba(13, 13, 12, 0.92);
+}
+.yap-man-control-mark.yap-man-muted { color: #e8e4da; }
 .yap-man-flying {
-    color: -st-accent-color;
-    font-weight: 600;
-    text-shadow: 0 0 6px rgba(255, 255, 255, 0.95);
+    padding: 0 4px;
+    border-radius: 3px;
+    background-color: #11100f;
+    color: #e9b949;
+    font-family: "Adwaita Mono", monospace;
 }
 .yap-man-ripple {
-    border: 3px solid rgba(255, 194, 26, 0.95);
-    border-radius: 99px;
-    background-color: rgba(255, 194, 26, 0.28);
+    border: 2px solid #e9b949;
+    border-radius: 6px;
+    background-color: rgba(233, 185, 73, 0.2);
 }
+
+/* The menu in the top bar. */
+.popup-menu-content.yap-man-menu {
+    border: 1px solid #645d4b;
+    border-radius: 5px;
+    background-color: #161513;
+    color: #e8e4da;
+    font-family: "Adwaita Mono", monospace;
+    font-size: 14px;
+}
+.yap-man-menu .popup-menu-item { border-radius: 3px; color: #e8e4da; }
+.yap-man-menu .popup-menu-item:hover, .yap-man-menu .popup-menu-item:selected {
+    background-color: rgba(233, 185, 73, 0.12);
+    color: #e9b949;
+}
+.yap-man-menu .popup-separator-menu-item-separator { background-color: #4a463b; }
+.yap-man-menu .toggle-switch { border-radius: 4px; background-color: #3d3a32; }
+.yap-man-menu .toggle-switch .handle { border-radius: 2px; background-color: #aca591; box-shadow: none; }
+.yap-man-menu .toggle-switch:checked { background-color: #e9b949; color: #11100f; }
+.yap-man-menu .toggle-switch:checked .handle { background-color: #11100f; }
+.yap-man-choice { padding: 2px; border: 1px solid #4a463b; border-radius: 4px; }
+.yap-man-choice-button { padding: 2px 9px; border-radius: 2px; color: #aca591; }
+.yap-man-choice-button:hover, .yap-man-choice-button:focus {
+    background-color: rgba(233, 185, 73, 0.12);
+    color: #e9b949;
+}
+.yap-man-choice-button:checked { background-color: #e9b949; color: #11100f; }

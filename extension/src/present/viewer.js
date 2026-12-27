@@ -4,8 +4,8 @@
  *
  *   {command: show, id, isNote, page, room}  ─►  {event: shown, id, width, height, isCut}
  *   {command: fit, id, room}                     {event: failed, id, message}
- *   {command: suit, id, isLight}                 {event: link, id, uri}
- *   {command: hide, id}                          {event: click, id}
+ *   {command: hide, id}                          {event: link, id, uri}
+ *                                                {event: click, id}
  *                                                {event: close, id}
  *
  * A page is {html}, or {program, every} for a program that prints it. The room for it is {width,
@@ -34,11 +34,10 @@ const HAS_SCRIPT = /<script\b/i;
 // For what is no longer up to date.
 const STALE_OPACITY = 0.45;
 
-// The corners are as round as those of the glass; see presenter.js and annotator.js.
+// The corners are as round as those of the glass; see glass.js.
 const WINDOW_STYLE = `
-    window, .sheet, .note { background: transparent; box-shadow: none; }
-    .sheet { border-radius: 5px; }
-    .note { border-radius: 20px; }
+    window, .page { background: transparent; box-shadow: none; }
+    .page { border-radius: 5px; }
 `;
 
 /** One window with one page. */
@@ -60,7 +59,7 @@ class Page {
                 allow_file_access_from_file_urls: false,
                 allow_universal_access_from_file_urls: false,
             }),
-            css_classes: [isNote ? 'note' : 'sheet'],
+            css_classes: ['page'],
             overflow: Gtk.Overflow.HIDDEN,
         });
         this._view.set_background_color(new Gdk.RGBA({red: 0, green: 0, blue: 0, alpha: 0}));
@@ -107,13 +106,6 @@ class Page {
         this._resize(room.width, room.height ?? this._window.default_height);
         this._run(`document.documentElement.className = ${JSON.stringify(['sheet', ...this._classes].join(' '))};
             yapMan.report();`);
-    }
-
-    /**
-     * @param {boolean} isLight - whether it is on light glass, for black text
-     */
-    suit(isLight) {
-        this._run(`document.documentElement.classList.toggle('light', ${Boolean(isLight)})`);
     }
 
     /** Closes the window. */
@@ -272,9 +264,9 @@ class Viewer {
     }
 
     /**
-     * @param {object} command - show, fit, suit or hide
+     * @param {object} command - show, fit or hide
      */
-    carryOut({command, id, isNote, isLight, page, room}) {
+    carryOut({command, id, isNote, page, room}) {
         switch (command) {
         case 'show':
             if (!this._pages.has(id))
@@ -283,9 +275,6 @@ class Viewer {
             break;
         case 'fit':
             this._pages.get(id)?.fit(room);
-            break;
-        case 'suit':
-            this._pages.get(id)?.suit(isLight);
             break;
         case 'hide':
             this._pages.get(id)?.destroy();

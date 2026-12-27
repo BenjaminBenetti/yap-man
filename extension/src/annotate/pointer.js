@@ -8,13 +8,15 @@ import {shortestLine} from './placement.js';
 // Room around it, for the shadow of the lines.
 const MARGIN = 8;
 
-const ROUNDNESS = 14;
-const DOT = 4.5;
+const ROUNDNESS = 4;
+
+// The square at the end of the line.
+const END = 8;
 
 // The line is drawn twice: dark and wide, then in its color, to be seen on anything.
 const STROKES = [
-    {width: 6, color: [0, 0, 0, 0.32]},
-    {width: 3, color: [1, 0.76, 0.1, 1]},
+    {width: 5, color: [0.05, 0.05, 0.047, 0.6]},
+    {width: 2, color: [0.914, 0.725, 0.286, 1]},
 ];
 
 const APPEAR_MS = 320;
@@ -69,7 +71,8 @@ export class Pointer {
             context.moveTo(...start);
             context.lineTo(...end);
             context.stroke();
-            context.arc(...end, DOT + width / 4, 0, 2 * Math.PI);
+            const size = END + width / 2;
+            context.rectangle(end[0] - size / 2, end[1] - size / 2, size, size);
             context.fill();
         }
         context.$dispose();

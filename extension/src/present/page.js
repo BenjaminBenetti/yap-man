@@ -1,15 +1,6 @@
 import {NOTE_STYLE} from './noteStyle.js';
 import {ABOVE, SHEET_STYLE} from './sheetStyle.js';
-
-/** What notes and sheets have in common. */
-const STYLE = `
-    html { background: transparent; color: var(--text); overflow-wrap: break-word; }
-    body { display: flow-root; margin: 0; background: transparent; }
-    p, ul, ol, table, pre, blockquote, figure { margin: 0 0 1em; }
-    img, svg, canvas, video { max-width: 100%; }
-    table { width: 100%; border-collapse: collapse; }
-    .dim { color: var(--dim); }
-`;
+import {TERMINAL_STYLE} from './terminalStyle.js';
 
 /** After those of either kind: there is no room to leave around what is first and last. */
 const ENDS = `
@@ -93,5 +84,5 @@ export const SCRIPT = `(() => {
 export function dress(html, isNote, classes = []) {
     const content = html.replace(/^\s*<!doctype[^>]*>/i, '');
     return `<!doctype html><html class="${[isNote ? 'note' : 'sheet', ...classes].join(' ')}">` +
-        `<style>${STYLE}${isNote ? NOTE_STYLE : SHEET_STYLE}${ENDS}</style>${content}`;
+        `<style>${TERMINAL_STYLE}${isNote ? NOTE_STYLE : SHEET_STYLE}${ENDS}</style>${content}`;
 }

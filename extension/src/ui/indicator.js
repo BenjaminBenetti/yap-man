@@ -33,6 +33,7 @@ export const Indicator = GObject.registerClass({
             icon_size: ICON_SIZE,
         });
         this.add_child(this._icon);
+        this.menu.box.add_style_class_name('yap-man-menu');
 
         this._addSettingSwitch(settings, 'hold-to-talk', 'Hold space to talk');
         this._handsFree = new PopupMenu.PopupSwitchMenuItem('Hands-free', false);

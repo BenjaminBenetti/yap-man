@@ -7,9 +7,6 @@ import {Panels} from '../present/panels.js';
 import {placeNotes} from './placement.js';
 import {Pointer} from './pointer.js';
 
-// The radius is as in viewer.js.
-const LOOK = {radius: 20};
-
 const WIDEST = 340;
 
 // How much of the height of the monitor one may take.
@@ -21,7 +18,7 @@ const MOST_NOTES = 12;
 const MARGIN = 16;
 
 /**
- * Notes on glass, each beside the thing on the screen that it is about. They move
+ * Notes, each beside the thing on the screen that it is about. They move
  * and go with the window that this thing is in.
  */
 export class Annotator {
@@ -31,7 +28,7 @@ export class Annotator {
      *     picture and the monitor, and returns x, y, width and height
      */
     constructor(viewer, toArea) {
-        this._panels = new Panels(viewer, LOOK);
+        this._panels = new Panels(viewer);
         this._toArea = toArea;
         this._notes = new Map();
         this._count = 0;
@@ -56,7 +53,7 @@ export class Annotator {
         try {
             const targets = notes.map(note => this._toArea(note, monitor));
             const shown = await Promise.all(notes.map(({html}, index) => this._load(html, targets[index])));
-            await this._arrange(shown);
+            this._arrange(shown);
             return {text: notes.length === 1 ? 'They see the note now.' : `They see the ${notes.length} notes now.`};
         } catch (error) {
             this.clear();
@@ -109,10 +106,8 @@ export class Annotator {
      *
      * @param {object[]} notes - all of them, on the same monitor
      */
-    async _arrange(notes) {
+    _arrange(notes) {
         const places = placeNotes(notes, notes[0].area);
-        await Promise.all(notes.map(({id, size}, index) =>
-            this._panels.suit(id, {...places[index], ...size})));
         notes.forEach((note, index) => {
             // One may have been removed meanwhile.
             if (!this._notes.has(note.id))
