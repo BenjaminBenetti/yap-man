@@ -14,7 +14,7 @@ const DARK = 0.48;
  * Finds out whether a part of the screen is light, for glass on top of it.
  *
  * @param {object} area - the part: x, y, width, height
- * @param {Clutter.Actor[]} hidden - what to look through
+ * @param {Clutter.Actor|null} hidden - the layer to look through, see takeStagePicture
  * @param {boolean} wasLight - what it was the last time
  * @returns {Promise<boolean>} whether it is
  */

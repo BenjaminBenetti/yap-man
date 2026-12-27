@@ -8,10 +8,12 @@ const EVERY_MS = 600;
 export class Tone {
     /**
      * @param {Clutter.Actor} actor - what is on the glass
+     * @param {Clutter.Actor} layer - what to look through: the layer that both are in
      * @param {Function} onChange - called with whether it is light there, when that changes
      */
-    constructor(actor, onChange) {
+    constructor(actor, layer, onChange) {
         this._actor = actor;
+        this._layer = layer;
         this._onChange = onChange;
         this._isLight = false;
         this._isLooking = false;
@@ -51,7 +53,7 @@ export class Tone {
         try {
             const [x, y] = this._actor.get_transformed_position();
             const {width, height} = this._actor;
-            const light = await isLight({x, y, width, height}, [this._actor], this._isLight);
+            const light = await isLight({x, y, width, height}, this._layer, this._isLight);
             if (this._actor && light !== this._isLight) {
                 this._isLight = light;
                 this._onChange(light);

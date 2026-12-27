@@ -26,10 +26,10 @@ const SMALL_THING = 36;
  */
 export class Screen {
     /**
-     * @param {Function} getHidden - returns the actors that pictures leave out
+     * @param {Clutter.Actor} hidden - the layer that pictures leave out
      */
-    constructor(getHidden) {
-        this._getHidden = getHidden;
+    constructor(hidden) {
+        this._hidden = hidden;
         this._view = null;
         this._count = 0;
     }
@@ -131,7 +131,7 @@ export class Screen {
      */
     async _save(area, scale, file) {
         const stream = file.replace(null, false, Gio.FileCreateFlags.PRIVATE, null);
-        await takeStagePicture(area, scale, this._getHidden(), stream);
+        await takeStagePicture(area, scale, this._hidden, stream);
     }
 }
 

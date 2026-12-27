@@ -20,6 +20,7 @@ import {Presenter} from './present/presenter.js';
 import {ControlSign} from './ui/controlSign.js';
 import {DraftView} from './ui/draftView.js';
 import {Indicator} from './ui/indicator.js';
+import {Overlay} from './ui/overlay.js';
 import {Ripple} from './ui/ripple.js';
 
 const HANDS_FREE_SHORTCUT = 'hands-free-shortcut';
@@ -33,7 +34,8 @@ export default class YapManExtension extends Extension {
         this._keyboard = new VirtualKeyboard();
         this._appText = new AppText();
         this._typist = new Typist(this._keyboard, this._appText);
-        this._view = new DraftView(this._appText, isTerminal);
+        this._overlay = new Overlay();
+        this._view = new DraftView(this._appText, isTerminal, this._overlay);
         this._indicator = new Indicator(this._settings, `${this.path}/icons/yap-man-symbolic.svg`);
         this._dictation = new Dictation({
             // The agent needs no clean text, and has it sooner without.
@@ -87,6 +89,8 @@ export default class YapManExtension extends Extension {
         this._typist = null;
         this._view.destroy();
         this._view = null;
+        this._overlay.destroy();
+        this._overlay = null;
         this._appText = null;
         this._keyboard.destroy();
         this._keyboard = null;
@@ -97,10 +101,10 @@ export default class YapManExtension extends Extension {
 
     /** Prepares computer control, which stays off for now. */
     _enableControl() {
-        this._sign = new ControlSign(
+        this._sign = new ControlSign(this._overlay,
             `${this.path}/icons/yap-man-symbolic.svg`, `${this.path}/icons/yap-man-muted-symbolic.svg`);
-        this._ripple = new Ripple();
-        const screen = new Screen(() => [this._sign, this._view.actor, this._ripple.actor]);
+        this._ripple = new Ripple(this._overlay);
+        const screen = new Screen(this._overlay.actor);
         this._computer = new Computer({
             keyboard: this._keyboard,
             typist: this._typist,

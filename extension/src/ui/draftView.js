@@ -22,24 +22,18 @@ export class DraftView {
     /**
      * @param {AppText} appText - the focused app
      * @param {Function} isTerminal - tells whether the focused app is a terminal
+     * @param {Overlay} overlay - where to show the bubble
      */
-    constructor(appText, isTerminal) {
+    constructor(appText, isTerminal, overlay) {
         this._appText = appText;
         this._isTerminal = isTerminal;
         this._meter = new Meter();
-        this._bubble = new Bubble();
+        this._bubble = new Bubble(overlay);
         this._drafts = new Map();
         this._waiting = false;
         this._isPrivate = false;
         this._spinId = 0;
         this._pauseId = 0;
-    }
-
-    /**
-     * @returns {Clutter.Actor} the bubble
-     */
-    get actor() {
-        return this._bubble;
     }
 
     // ===========================================

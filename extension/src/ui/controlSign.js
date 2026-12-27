@@ -61,10 +61,11 @@ const TOOLS = {
 export const ControlSign = GObject.registerClass(
 class YapManControlSign extends St.BoxLayout {
     /**
+     * @param {Overlay} overlay - where to show it
      * @param {string} logo - path of the logo that takes on colors
      * @param {string} mutedLogo - path of the one with a slash
      */
-    _init(logo, mutedLogo) {
+    _init(overlay, logo, mutedLogo) {
         super._init({
             visible: false, reactive: false, opacity: 0, style_class: 'yap-man-control',
             orientation: Clutter.Orientation.VERTICAL,
@@ -88,8 +89,8 @@ class YapManControlSign extends St.BoxLayout {
         this.add_child(row);
         this.add_child(this._answer);
         this._look = null;
-        Main.layoutManager.addTopChrome(this);
-        new Glass(allWindows(), {radius: RADIUS}).follow(this);
+        overlay.add(this);
+        new Glass(allWindows(), {radius: RADIUS}).follow(this, overlay.actor);
     }
 
     /**

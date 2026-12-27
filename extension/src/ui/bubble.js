@@ -37,8 +37,12 @@ const HINTS = {listening: 'Listening', working: 'Finishing'};
  */
 export const Bubble = GObject.registerClass(
 class YapManBubble extends St.BoxLayout {
-    /** Creates it hidden. */
-    _init() {
+    /**
+     * Creates it hidden.
+     *
+     * @param {Overlay} overlay - where to show it
+     */
+    _init(overlay) {
         super._init({visible: false, reactive: false, opacity: 0, style_class: 'yap-man-bubble'});
         // A row asks for its width first otherwise, and has no room for a second line.
         this.request_mode = Clutter.RequestMode.HEIGHT_FOR_WIDTH;
@@ -53,11 +57,8 @@ class YapManBubble extends St.BoxLayout {
         this._sign.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
         this.add_child(this._words);
         this.add_child(this._sign);
-        this._isOnTop = false;
-        this.connect('notify::visible', () => this._stayOnTop(this.visible));
-        this.connect('destroy', () => this._stayOnTop(false));
-        Main.layoutManager.addTopChrome(this);
-        new Glass(allWindows(), {radius: RADIUS}).follow(this);
+        overlay.add(this);
+        new Glass(allWindows(), {radius: RADIUS}).follow(this, overlay.actor);
     }
 
     /**
@@ -145,19 +146,4 @@ class YapManBubble extends St.BoxLayout {
         return global.display.focus_window?.protocol_to_stage_rect(place) ?? place;
     }
 
-    /**
-     * GNOME sends a window that covers the whole screen straight to the monitor,
-     * without anything on top. A maximized window does when the top bar is hidden.
-     *
-     * @param {boolean} on - whether to be drawn on top of such windows too
-     */
-    _stayOnTop(on) {
-        if (this._isOnTop === on)
-            return;
-        this._isOnTop = on;
-        if (on)
-            global.compositor.disable_unredirect();
-        else
-            global.compositor.enable_unredirect();
-    }
 });

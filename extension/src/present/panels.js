@@ -79,7 +79,7 @@ export class Panels {
      * @param {object} area - where it goes: x, y, width, height
      */
     async suit(id, area) {
-        const light = await isLight(area, [], false);
+        const light = await isLight(area, null, false);
         this.get(id)?.setLight(light);
         if (this._entries.has(id))
             this._process.send({command: 'suit', id, isLight: light});

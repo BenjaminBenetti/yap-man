@@ -59,16 +59,17 @@ class YapManGlass extends Clutter.Actor {
      * Puts it behind an actor, and keeps it there: it moves, grows, fades and goes with it.
      * Both turn light where it is light behind them.
      *
-     * @param {St.Widget} actor - what is on the glass; it has a parent
+     * @param {St.Widget} actor - what is on the glass
+     * @param {Clutter.Actor} layer - what that is in, with nothing that is behind the glass
      */
-    follow(actor) {
-        actor.get_parent().insert_child_below(this, actor);
+    follow(actor, layer) {
+        layer.insert_child_below(this, actor);
         const {X, Y, WIDTH, HEIGHT} = Clutter.BindCoordinate;
         for (const [coordinate, offset] of [[X, -MARGIN], [Y, -MARGIN], [WIDTH, 2 * MARGIN], [HEIGHT, 2 * MARGIN]])
             this.add_constraint(new Clutter.BindConstraint({source: actor, coordinate, offset}));
         for (const property of ['visible', 'opacity'])
             actor.bind_property(property, this, property, GObject.BindingFlags.SYNC_CREATE);
-        const tone = new Tone(actor, isLight => {
+        const tone = new Tone(actor, layer, isLight => {
             this.setLight(isLight);
             if (isLight)
                 actor.add_style_class_name(LIGHT_CLASS);
