@@ -1,3 +1,4 @@
+import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Mtk from 'gi://Mtk';
@@ -6,24 +7,26 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-const MARGIN = 32;
+// How far from the bottom of the monitor.
+const MARGIN = 48;
 
-// Apps give a text cursor that ends a bit above the bottom of the letters.
-const BELOW = 5;
+const FADE_MS = 140;
 
 // How many letters of a draft there is room for.
 const LONGEST = 240;
 const COLORS = {listening: '#ff6b6b', working: '#f6c945'};
 
-/**
- * Shows the draft on top of apps that cannot show it themselves, and the block
- * alone at the text cursor while hands-free mode waits for someone to talk.
- */
+// What it says while there are no words yet.
+const HINTS = {listening: 'Listening', working: 'Finishing'};
+const HINT_COLOR = '#a9a9b4';
+
+/** Shows what is being said at the bottom of the monitor in use. */
 export const Bubble = GObject.registerClass(
 class YapManBubble extends St.Label {
     /** Creates it hidden. */
     _init() {
-        super._init({visible: false, reactive: false});
+        super._init({visible: false, reactive: false, opacity: 0, style_class: 'yap-man-bubble'});
+        this._isLeaving = false;
         this.clutter_text.set({
             line_wrap: true,
             line_wrap_mode: Pango.WrapMode.WORD_CHAR,
@@ -36,45 +39,68 @@ class YapManBubble extends St.Label {
     }
 
     /**
-     * Shows text and a sign at the bottom of the focused window.
+     * Shows text and a sign at the bottom of the monitor with the focused window, or
+     * above the line that is being typed if that is there.
      *
-     * @param {string} text - the draft
+     * @param {string} text - the draft; an empty one shows a hint
      * @param {string} sign - the block or the spinner
      * @param {string} state - listening or working
+     * @param {object|null} cursor - where the text cursor is: x, y, width and height
      */
-    showDraft(text, sign, state) {
+    showDraft(text, sign, state, cursor) {
         const letters = [...text];
         const end = letters.length > LONGEST ? `…${letters.slice(-LONGEST).join('')}` : text;
-        this._setStyle('yap-man-bubble', null);
-        this.clutter_text.set_markup(
-            `${GLib.markup_escape_text(end, -1)}${end ? ' ' : ''}<span foreground="${COLORS[state]}">${sign}</span>`);
-        this.show();
-        const area = global.display.focus_window?.get_frame_rect() ??
-            Main.layoutManager.getWorkAreaForMonitor(Main.layoutManager.primaryIndex);
+        const words = end
+            ? GLib.markup_escape_text(end, -1)
+            : `<span foreground="${HINT_COLOR}">${HINTS[state]}</span>`;
+        this.clutter_text.set_markup(`${words} <span foreground="${COLORS[state]}">${sign}</span>`);
+        this._appear();
+        // It is -1 for a window that is on no monitor.
+        const monitor = global.display.focus_window?.get_monitor() ?? -1;
+        const area = Main.layoutManager.getWorkAreaForMonitor(monitor < 0 ? Main.layoutManager.primaryIndex : monitor);
         const [, width] = this.get_preferred_width(-1);
         const [, height] = this.get_preferred_height(width);
+        const bottom = area.y + area.height - height - MARGIN;
+        const line = cursor ? this._onStage(cursor) : null;
+        const gap = line ? line.height * 1.5 : 0;
+        const isInTheWay = line && line.y + line.height + gap > bottom && line.y - gap < bottom + height;
         this.set_position(
             Math.round(area.x + (area.width - width) / 2),
-            Math.round(area.y + area.height - height - MARGIN));
+            Math.round(isInTheWay ? line.y - gap - height : bottom));
+    }
+
+    /** Fades away. */
+    dismiss() {
+        if (!this.visible || this._isLeaving)
+            return;
+        this._isLeaving = true;
+        this.ease({
+            opacity: 0,
+            duration: FADE_MS,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            onComplete: () => this.hide(),
+        });
+    }
+
+    /** Fades in, unless it is there already. */
+    _appear() {
+        if (this.visible && !this._isLeaving)
+            return;
+        this._isLeaving = false;
+        this.remove_all_transitions();
+        this.show();
+        this.ease({opacity: 255, duration: FADE_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
     }
 
     /**
-     * Shows a sign right after the text cursor.
-     *
-     * @param {object} cursor - where the text cursor is: x, y, width and height
-     * @param {string} sign - the block
+     * @param {object} cursor - where the app says its text cursor is: x, y, width and height
+     * @returns {Mtk.Rectangle} where that is on the stage
      */
-    showAt(cursor, sign) {
-        this._setStyle('yap-man-at-cursor', `font-size: ${Math.round(cursor.height * 0.75)}px;`);
-        this.text = sign;
-        this.show();
-        const focus = global.display.focus_window;
+    _onStage(cursor) {
         const place = new Mtk.Rectangle({
             x: cursor.x, y: cursor.y, width: cursor.width, height: cursor.height,
         });
-        const {x, y, width, height} = focus ? focus.protocol_to_stage_rect(place) : place;
-        const [, ownHeight] = this.get_preferred_height(-1);
-        this.set_position(Math.round(x + width + 3), Math.round(y + height - ownHeight + BELOW));
+        return global.display.focus_window?.protocol_to_stage_rect(place) ?? place;
     }
 
     /**
@@ -91,18 +117,5 @@ class YapManBubble extends St.Label {
             global.compositor.disable_unredirect();
         else
             global.compositor.enable_unredirect();
-    }
-
-    /**
-     * Changes the style only if it is another one: that also resets the colors.
-     *
-     * @param {string} name - the style class
-     * @param {string|null} style - more style
-     */
-    _setStyle(name, style) {
-        if (this.style_class !== name)
-            this.style_class = name;
-        if (this.style !== style)
-            this.style = style;
     }
 });

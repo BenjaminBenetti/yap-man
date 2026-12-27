@@ -10,10 +10,9 @@ Yap Manager: self-hosted voice dictation for Linux. You ramble, it types.
 - **Super+Space** turns hands-free mode on and off: talk, and when you are done
   the text is typed and Enter is pressed. If you go on before the text is there,
   it all becomes one text.
-- **The words show up as you say them**, at the text cursor, with a small block
-  that moves with your voice. Once you are done it becomes a spinner, until the
-  tidied text takes their place. Apps that cannot show this get a bubble at the
-  bottom of their window.
+- **The words show up as you say them**, in a bubble at the bottom of the screen
+  and, in most apps, at the text cursor too. A small block moves with your voice.
+  Once you are done it becomes a spinner, until the tidied text takes their place.
 - The YM icon in the top bar has switches for both, and opens the settings. It
   turns red while it listens, and yellow while it works out the text.
 - **Clean up**, in the same menu, says what happens to your words:
@@ -76,7 +75,7 @@ the key.
 - `cmd/yap-man`: the desktop app, which comes with the extension. `yap-man
   engine` records and talks to the server.
 - `extension/`: the GNOME Shell extension: keys, typing,
-  what shows at the text cursor, the top bar, and the settings window.
+  the words as they are said, the top bar, and the settings window.
 - `cmd/yap-server`: receives recordings and returns text. Runs in a container
   and needs two addresses: a transcription API and a chat API, both
   OpenAI-compatible.

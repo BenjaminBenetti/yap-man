@@ -15,8 +15,8 @@ const LONGEST_IN_TERMINAL = 60;
  *   listening:  so I think we should▅
  *   finishing:  so I think we should do that ⠹
  *
- * The app itself shows it at the text cursor. For apps that cannot, there is a
- * bubble at the bottom of the window.
+ * A bubble at the bottom of the monitor shows it, with room for more of it than most
+ * places to type have. Apps that can also show it at the text cursor.
  */
 export class DraftView {
     /**
@@ -122,22 +122,16 @@ export class DraftView {
         }
         const text = drafts.map(draft => draft.text).filter(Boolean).join(' ');
         const sign = isWorking ? this._meter.spinner : this._meter.block;
-        if (this._appText.isAvailable) {
-            this._bubble.hide();
-            this._appText.showDraft(`${this._fit(text)}${text ? ' ' : ''}${sign}`);
-        } else {
-            this._bubble.showDraft(text, sign, isWorking ? 'working' : 'listening');
-        }
+        this._appText.showDraft(`${this._fit(text)}${text ? ' ' : ''}${sign}`);
+        this._bubble.showDraft(text, sign, isWorking ? 'working' : 'listening', this._appText.cursor);
     }
 
-    /** Shows the block alone, or nothing. */
+    /** Shows that hands-free mode listens, or nothing. */
     _renderWaiting() {
-        if (!this._waiting)
-            this._bubble.hide();
-        else if (this._appText.cursor)
-            this._bubble.showAt(this._appText.cursor, this._meter.block);
+        if (this._waiting)
+            this._bubble.showDraft('', this._meter.block, 'listening', this._appText.cursor);
         else
-            this._bubble.showDraft('', this._meter.block, 'listening');
+            this._bubble.dismiss();
     }
 
     /**
