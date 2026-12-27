@@ -10,6 +10,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -38,6 +41,16 @@ const (
 // only what goes wrong, and never what was dictated.
 var always = []string{"--parallel", "1", "--split-mode", "none", "--no-ui", "--offline", "--log-verbosity", "1"}
 
+// mostThreads is where more of them stop helping: the memory is the limit then.
+const mostThreads = 8
+
+// sharing keeps the two programs out of each other's way on the processor. They
+// start at the same time, and if each took every core, and held on to it while it
+// waits, both would take several times as long.
+func sharing(cpus int) []string {
+	return []string{"--threads", strconv.Itoa(min(mostThreads, (cpus+1)/2)), "--poll", "0"}
+}
+
 // onProcessor keeps everything off the graphics card.
 var onProcessor = []string{"--device", "none", "--no-mmproj-offload"}
 
@@ -56,7 +69,7 @@ type llama struct {
 func startLlama(path string, args []string, warm func(ctx context.Context, api *openai.Client) error) (program, error) {
 	ready, err := tryLlama(path, args, warm)
 	if err != nil && !errors.Is(err, ErrNotInstalled) {
-		ready, err = tryLlama(path, append(append([]string(nil), args...), onProcessor...), warm)
+		ready, err = tryLlama(path, slices.Concat(args, onProcessor), warm)
 	}
 	if err != nil {
 		return nil, err
@@ -95,7 +108,7 @@ func runLlama(path string, args []string) (*llama, error) {
 		return nil, err
 	}
 	socket := filepath.Join(dir, socketName)
-	command := exec.Command(path, append(append(append([]string(nil), always...), "--host", socket), args...)...) //nolint:gosec // it is the program from Install
+	command := exec.Command(path, slices.Concat(always, sharing(runtime.NumCPU()), []string{"--host", socket}, args)...) //nolint:gosec // it is the program from Install
 	started := &llama{
 		Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", socket)

@@ -178,3 +178,12 @@ func TestLlamaDies(t *testing.T) {
 		t.Errorf("started %d times", count)
 	}
 }
+
+// TestSharing leaves half of the processor to the other program.
+func TestSharing(t *testing.T) {
+	for cpus, want := range map[int]string{1: "1", 2: "1", 4: "2", 8: "4", 12: "6", 16: "8", 64: "8"} {
+		if got := sharing(cpus); got[0] != "--threads" || got[1] != want {
+			t.Errorf("with %d: %v", cpus, got)
+		}
+	}
+}
