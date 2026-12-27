@@ -17,6 +17,9 @@ const SMALL = 0.25;
 const DOWN = 0.7;
 const HEIGHT = 20;
 
+// Some apps tell where all of the selected text is instead of the cursor.
+const HIGHEST = 48;
+
 /**
  * Has the words of a text fly from where they are into the bubble, and back out.
  *
@@ -108,9 +111,7 @@ export class Flight {
         const window = global.display.focus_window?.get_frame_rect();
         if (!window || !St.Settings.get().enable_animations)
             return;
-        const end = cursor ? onStage(cursor) : {
-            x: window.x + window.width / 2, y: window.y + window.height * DOWN, height: HEIGHT,
-        };
+        const end = this._endOfText(cursor, window);
         const words = wordPlaces(text, end, window).slice(0, MOST_WORDS);
         this._sky.show();
         const labels = words.map(({word, x, y}) => {
@@ -129,5 +130,19 @@ export class Flight {
         labels.forEach(label => label.destroy());
         if (this._sky.get_n_children() === 0)
             this._sky.hide();
+    }
+
+    /**
+     * @param {object|null} cursor - where the app says its text cursor is
+     * @param {Mtk.Rectangle} window - where its window is
+     * @returns {{x: number, y: number, height: number}} the end of the last line of text
+     */
+    _endOfText(cursor, window) {
+        if (!cursor)
+            return {x: window.x + window.width / 2, y: window.y + window.height * DOWN, height: HEIGHT};
+        const {x, y, width, height} = onStage(cursor);
+        if (height <= HIGHEST)
+            return {x, y, height};
+        return {x: x + width, y: y + height - HEIGHT, height: HEIGHT};
     }
 }

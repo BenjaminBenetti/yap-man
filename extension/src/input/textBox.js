@@ -13,6 +13,9 @@ const BEFORE_RESTORE_MS = 600;
 const MODIFIERS = Clutter.ModifierType.SHIFT_MASK | Clutter.ModifierType.CONTROL_MASK |
     Clutter.ModifierType.MOD1_MASK | Clutter.ModifierType.MOD4_MASK | Clutter.ModifierType.SUPER_MASK;
 const LOOK_MS = 15;
+
+// Apps tell where the text cursor went some time after they see the key.
+const MOVE_MS = 60;
 const HELD_MS = 3000;
 
 /**
@@ -40,15 +43,18 @@ export class TextBox {
     }
 
     /**
-     * @returns {Promise<string>} all of the text, or an empty one if there is none
+     * @returns {Promise<string>} all of the text, or an empty one if there is none. The text
+     *     cursor is at its end then
      */
     async take() {
         this._window = global.display.focus_window;
         const restore = await this._clipboard.remember();
         try {
             const text = await this._copy();
-            if (text)
+            if (text) {
                 await this._press(Clutter.KEY_Right);
+                await this._waits.wait(MOVE_MS);
+            }
             return text;
         } finally {
             restore();
