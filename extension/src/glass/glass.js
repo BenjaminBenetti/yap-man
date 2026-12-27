@@ -10,9 +10,6 @@ import {Tone} from './tone.js';
 const MARGIN = 30;
 
 const CLEAR = 5;
-const THIN = 34;
-
-const TURN_MS = 260;
 
 // On actors on glass, while it is light. See stylesheet.css.
 const LIGHT_CLASS = 'yap-man-light';
@@ -22,7 +19,7 @@ const LIGHT_CLASS = 'yap-man-light';
  * can only blur a rectangle, so this draws what is behind once more, blurs that,
  * and cuts the pane out of it:
  *
- *   backdrop ─► blur ─► lens
+ *   backdrop ─► blur ─► pane
  */
 export const Glass = GObject.registerClass(
 class YapManGlass extends Clutter.Actor {
@@ -31,11 +28,13 @@ class YapManGlass extends Clutter.Actor {
      * @param {object} look - how it looks
      * @param {number} look.radius - of the corners, at most
      * @param {number} [look.blur] - how much to blur what is behind: more behind more text
-     * @param {number} [look.thickness] - how thick it is, in pixels
+     * @param {number} [look.margin] - room around it for its shadow
+     * @param {Function} [look.Material] - what it is made of, a kind of Pane
      */
-    _init(backdrop, {radius, blur = CLEAR, thickness = THIN}) {
+    _init(backdrop, {radius, blur = CLEAR, margin = MARGIN, Material = Lens}) {
         super._init({reactive: false, clip_to_allocation: true});
         this._radius = radius;
+        this._margin = margin;
         this._backdrop = backdrop;
         this._blurred = new Clutter.Actor({clip_to_allocation: true});
         this._blurred.add_child(backdrop);
@@ -44,8 +43,8 @@ class YapManGlass extends Clutter.Actor {
         }));
         this.add_child(this._blurred);
         stagePictures.connectObject('taken', () => this._blurred.queue_redraw(), this);
-        this._lens = new Lens({margin: MARGIN, thickness});
-        this.add_effect(this._lens);
+        this._pane = new Material(margin);
+        this.add_effect_with_name('pane', this._pane);
         this.connect('resource-scale-changed', () => this.queue_relayout());
         // When only the parent moves, this may not be allocated again.
         this.connect('parent-set', (_, before) => {
@@ -67,7 +66,8 @@ class YapManGlass extends Clutter.Actor {
     follow(actor, layer) {
         layer.insert_child_below(this, actor);
         const {X, Y, WIDTH, HEIGHT} = Clutter.BindCoordinate;
-        for (const [coordinate, offset] of [[X, -MARGIN], [Y, -MARGIN], [WIDTH, 2 * MARGIN], [HEIGHT, 2 * MARGIN]])
+        const margin = this._margin;
+        for (const [coordinate, offset] of [[X, -margin], [Y, -margin], [WIDTH, 2 * margin], [HEIGHT, 2 * margin]])
             this.add_constraint(new Clutter.BindConstraint({source: actor, coordinate, offset}));
         for (const property of ['visible', 'opacity'])
             actor.bind_property(property, this, property, GObject.BindingFlags.SYNC_CREATE);
@@ -88,9 +88,7 @@ class YapManGlass extends Clutter.Actor {
      * @param {boolean} isLight - whether it is for black text, and not for white text
      */
     setLight(isLight) {
-        this.ease_property('@effects.lens.light', isLight ? 1 : 0, {
-            duration: TURN_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-        });
+        this._pane.setLight(isLight);
     }
 
     /**
@@ -99,8 +97,9 @@ class YapManGlass extends Clutter.Actor {
      * @param {object} place - where the pane goes: x, y, width, height
      */
     fill({x, y, width, height}) {
-        this.set_position(x - MARGIN, y - MARGIN);
-        this.set_size(width + 2 * MARGIN, height + 2 * MARGIN);
+        const margin = this._margin;
+        this.set_position(x - margin, y - margin);
+        this.set_size(width + 2 * margin, height + 2 * margin);
     }
 
     /**
@@ -110,8 +109,8 @@ class YapManGlass extends Clutter.Actor {
         this.set_allocation(box);
         const [width, height] = box.get_size();
         this._blurred.allocate(new Clutter.ActorBox({x1: 0, y1: 0, x2: width, y2: height}));
-        const radius = Math.min(this._radius, height / 2 - MARGIN, width / 2 - MARGIN);
-        this._lens.setShape(width, height, radius, this.get_resource_scale());
+        const radius = Math.min(this._radius, height / 2 - this._margin, width / 2 - this._margin);
+        this._pane.setShape(width, height, radius, this.get_resource_scale());
         this._alignBackdrop();
     }
 

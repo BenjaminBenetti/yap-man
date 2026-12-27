@@ -8,7 +8,7 @@ import {PAGE} from "./page.js";
 /** What the request for yap-man is called. See internal/agent. */
 const REQUEST = "yap-man:present";
 
-const DESCRIPTION = `Shows the person an HTML page on a sheet of glass in the middle of their screen. Use it when what they want to know is easier to see than to read in one or two sentences: a comparison, a table, steps, a chart, a timeline, pictures, a small calculator.
+const DESCRIPTION = `Shows the person an HTML page in the middle of their screen. Use it when what they want to know is easier to see than to read in one or two sentences: a comparison, a table, steps, a chart, a timeline, pictures, a small calculator.
 
 Give either html, or the file with a page that the thinker made. Showing something else replaces what is there. It stays until the person or close_presentation closes it, and it covers the apps behind it: close it before you go on using them.
 

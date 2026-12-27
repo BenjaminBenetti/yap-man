@@ -12,10 +12,12 @@ export class Panel {
     /**
      * @param {Meta.Window} window - the window
      * @param {object} look - how the glass looks, see Glass
+     * @param {number} [look.above] - how much of the page is above the glass
      * @param {Function} getPlace - returns where to put it, {x, y}, for a {width, height}
      */
-    constructor(window, look, getPlace) {
+    constructor(window, {above = 0, ...look}, getPlace) {
         this._window = window;
+        this._above = above;
         this._getPlace = getPlace;
         this._actor = window.get_compositor_private();
         // Neither in the list of windows, nor with the keyboard: that stays with the app in use.
@@ -58,7 +60,9 @@ export class Panel {
         this._window.move_frame(true, Math.round(x), Math.round(y));
         const frame = this._window.get_frame_rect();
         const buffer = this._window.get_buffer_rect();
-        this._glass.fill({x: frame.x - buffer.x, y: frame.y - buffer.y, width, height});
+        this._glass.fill({
+            x: frame.x - buffer.x, y: frame.y - buffer.y + this._above, width, height: height - this._above,
+        });
     }
 
     /**

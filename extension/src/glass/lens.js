@@ -1,22 +1,15 @@
+import Clutter from 'gi://Clutter';
 import Cogl from 'gi://Cogl';
 import GObject from 'gi://GObject';
-import Shell from 'gi://Shell';
 
-// All sizes are in pixels of the stage. A monitor with a scale has smaller ones: glass_pixel.
+import {Pane} from './pane.js';
+
+const TURN_MS = 260;
+
+const THICKNESS = 34;
+
 const DECLARATIONS = `
-uniform sampler2D glass_behind;
-uniform vec2 glass_size;
-uniform float glass_margin;
-uniform float glass_radius;
-uniform float glass_pixel;
-uniform float glass_thickness;
 uniform float glass_light;
-
-// How far a place is from the edge of the pane: below 0 is inside.
-float glass_distance(vec2 place) {
-    vec2 corner = abs(place) - (glass_size * 0.5 - glass_margin - glass_radius);
-    return length(max(corner, 0.0)) + min(max(corner.x, corner.y), 0.0) - glass_radius;
-}
 `;
 
 /*
@@ -42,7 +35,7 @@ float inwards = clamp(-edge / bevel, 0.0, 1.0);
 float tilt = 1.0 - inwards;
 float rise = sqrt(inwards * (2.0 - inwards));
 float turn = asin(tilt) - asin(tilt / 1.5);
-vec2 bend = -outward * tan(turn) * (rise * bevel + glass_thickness) / glass_size;
+vec2 bend = -outward * tan(turn) * (rise * bevel + ${THICKNESS.toFixed(1)}) / glass_size;
 vec3 light = vec3(
     texture2D(glass_behind, uv + bend * 1.08).r,
     texture2D(glass_behind, uv + bend).g,
@@ -73,23 +66,19 @@ float alpha = inside + (1.0 - inside) * shadow;
 cogl_color_out = vec4(clamp(light, 0.0, 1.0) * inside, alpha) * cogl_color_in.a;
 `;
 
-/** Makes a pane of glass of what it is put on: it bends light at its round edge, shines, and has a shadow. */
+/** Clear glass: it bends light at its round edge, shines, and has a shadow. */
 export const Lens = GObject.registerClass({
     Properties: {
         // From 0, for white text, to 1, for black text.
         'light': GObject.ParamSpec.double('light', null, null, GObject.ParamFlags.READWRITE, 0, 1, 0),
     },
-}, class YapManLens extends Shell.GLSLEffect {
+}, class YapManLens extends Pane {
     /**
-     * @param {object} options - how it looks
-     * @param {number} options.margin - how much room there is around the pane for the shadow
-     * @param {number} options.thickness - how thick it is: more bends more
+     * @param {number} margin - how much room there is around the pane for the shadow
      */
-    _init({margin, thickness}) {
-        super._init({name: 'lens'});
+    _init(margin) {
+        super._init(margin);
         this._light = 0;
-        this._set('glass_margin', margin);
-        this._set('glass_thickness', thickness);
         this._set('glass_light', 0);
     }
 
@@ -113,28 +102,18 @@ export const Lens = GObject.registerClass({
     }
 
     /**
-     * @param {number} width - of the pane and its margins
-     * @param {number} height - see width
-     * @param {number} radius - of the corners
-     * @param {number} scale - how many pixels of the monitor there are to one of the stage
+     * @param {boolean} isLight - see Pane
      */
-    setShape(width, height, radius, scale) {
-        this._set('glass_size', width, height);
-        this._set('glass_radius', radius);
-        this._set('glass_pixel', 1 / scale);
-        this.queue_repaint();
-    }
-
-    /** Called once for all of them, as they share the shader. */
-    vfunc_build_pipeline() {
-        this.add_glsl_snippet(Cogl.SnippetHook.FRAGMENT, DECLARATIONS, CODE, true);
+    setLight(isLight) {
+        this.get_actor().ease_property(`@effects.${this.get_name()}.light`, isLight ? 1 : 0, {
+            duration: TURN_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+        });
     }
 
     /**
-     * @param {string} name - a uniform
-     * @param {...number} values - its value
+     * @returns {object} see Pane
      */
-    _set(name, ...values) {
-        this.set_uniform_float(this.get_uniform_location(name), values.length, values);
+    _getShader() {
+        return {hook: Cogl.SnippetHook.FRAGMENT, declarations: DECLARATIONS, code: CODE};
     }
 });

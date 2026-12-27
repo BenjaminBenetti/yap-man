@@ -1,13 +1,15 @@
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {Slate} from '../glass/slate.js';
 import {monitorInUse} from '../ui/monitorInUse.js';
 import {Dismissal} from './dismissal.js';
 import {Panels} from './panels.js';
+import {ABOVE} from './sheetStyle.js';
 
 const ID = 'yap-man-sheet';
 
-// The radius is as in viewer.js. What is large is thicker and softer.
-const LOOK = {radius: 30, blur: 10, thickness: 52};
+// The radius is as in viewer.js. The title of the page is on the frame, half above it.
+const LOOK = {Material: Slate, radius: 5, blur: 26, margin: 64, above: ABOVE};
 
 const WIDTH = 760;
 const NARROWEST = 240;
@@ -55,8 +57,6 @@ export class Presenter {
                 getPlace,
                 onClose: () => this._dismissal.disable(),
             });
-            // It keeps that: what is large would be a distraction if it changed.
-            await this._panels.suit(ID, {...getPlace(size), ...size});
             this._panels.get(ID)?.appear();
             this._dismissal.enable();
             return {text: `They see it now, ${size.width}×${size.height} pixels large.${

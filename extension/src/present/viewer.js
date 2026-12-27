@@ -25,7 +25,7 @@ const FIRST_HEIGHT = 420;
 // The corners are as round as those of the glass; see presenter.js and annotator.js.
 const WINDOW_STYLE = `
     window, .sheet, .note { background: transparent; box-shadow: none; }
-    .sheet { border-radius: 30px; }
+    .sheet { border-radius: 5px; }
     .note { border-radius: 20px; }
 `;
 
@@ -54,6 +54,10 @@ class Page {
         this._view.set_background_color(new Gdk.RGBA({red: 0, green: 0, blue: 0, alpha: 0}));
         this._view.connect('decide-policy', (_view, decision, type) => this._decide(decision, type));
         this._view.connect('context-menu', () => true);
+        this._view.connect('load-changed', (_view, event) => {
+            if (event === WebKit.LoadEvent.COMMITTED)
+                this._isLoading = false;
+        });
         this._window.set_child(this._view);
     }
 
@@ -64,6 +68,8 @@ class Page {
         this._width = width;
         this._maxHeight = maxHeight;
         this._isNew = true;
+        // Until then, it is the page before that says how large it is.
+        this._isLoading = true;
         this._resize(width, Math.min(FIRST_HEIGHT, maxHeight));
         this._view.load_html(dress(html, this._isNote), ADDRESS);
         // The page is only laid out in a window that is there.
@@ -108,7 +114,7 @@ class Page {
      * @param {number} height - see width
      */
     _fit(width, height) {
-        if (!(width > 0 && height > 0))
+        if (this._isLoading || !(width > 0 && height > 0))
             return;
         const size = {
             width: this._isNote ? Math.min(Math.ceil(width), this._width) : this._width,

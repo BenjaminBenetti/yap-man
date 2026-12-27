@@ -21,7 +21,7 @@ const LINKS = /^(https?|mailto):/i;
 export class Panels {
     /**
      * @param {string} viewer - path of viewer.js
-     * @param {object} look - how the glass looks, see Glass; the radius is as in viewer.js
+     * @param {object} look - how the glass looks, see Panel; the radius is as in viewer.js
      */
     constructor(viewer, look) {
         this._viewer = viewer;

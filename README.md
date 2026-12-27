@@ -150,9 +150,9 @@ account has.
   there too, and below them what the thinking agent is doing in the background.
 - **It sees what you see.** Pictures of all your monitors go along with
   everything you say, so "that one" is enough.
-- **It can show you things**: a page on a sheet of glass in the middle of the
-  screen, for a comparison, a chart or a list. Escape, a click beside it or "close
-  that" closes it.
+- **It can show you things**: a page in the middle of the screen that looks like a
+  program in a terminal, for a comparison, a chart or a list. Escape, a click beside
+  it or "close that" closes it.
 - **It can point at things**: small notes beside what they are about, to explain
   an app or teach you a game. They stay until it changes them or you click them.
 - **Go on talking while it works**, and it takes that into account. Say "stop",

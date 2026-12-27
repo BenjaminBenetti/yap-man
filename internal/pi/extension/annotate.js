@@ -7,7 +7,7 @@ const REQUEST = "yap-man:annotate";
 
 const DESCRIPTION = `Puts small notes on the person's screen, each beside the thing it is about, with a ring around that thing and a line to it. Use it to explain what is on the screen and to teach: what the parts of an app are, how a game works, where to click next.
 
-- html is what the note says: mostly one short sentence of plain text. Simple HTML works too, such as <b>, <code>, a short list or a small picture, and the classes and colors of the present tool. It is on glass that is dark or light, so set no background, and only the colors of that tool.
+- html is what the note says: mostly one short sentence of plain text. Simple HTML works too, such as <b>, <code>, a short list or a small picture, and the colors of the present tool. It is on glass that is dark or light, so set no background, and only those colors.
 - x and y are the middle of the thing, and width and height how large it is, all in pixels of a full screenshot, as for the computer tool. Look closely, so that the ring is around the right thing.
 - Do not say where a note goes; it finds a free place. A few notes are easier to follow than many: for something with steps, show one step at a time, or number them.
 - Notes replace those that are there. An empty list removes them all.
