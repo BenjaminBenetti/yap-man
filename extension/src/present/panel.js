@@ -30,6 +30,7 @@ export class Panel {
         window.stick();
         // GNOME sorts it in among the other windows once there is something to see.
         this._isSortedIn = false;
+        this._isPlacing = false;
         this._actor.connectObject('first-frame', () => {
             this._isSortedIn = true;
             window.make_above();
@@ -42,6 +43,11 @@ export class Panel {
         window.connectObject('size-changed', () => {
             onResize?.(this.area);
             this.place();
+        }, 'position-changed', () => {
+            // GNOME puts one that is no longer all of the monitor where it was before that, and
+            // may do so late.
+            if (!this._isPlacing)
+                this.place();
         }, this);
     }
 
@@ -62,11 +68,13 @@ export class Panel {
     place() {
         const before = this._window.get_frame_rect();
         const {x, y, isFull = false} = this._getPlace();
+        this._isPlacing = true;
         if (!isFull && this._window.is_fullscreen())
             this._window.unmake_fullscreen();
         this._window.move_frame(true, Math.round(x), Math.round(y));
         if (isFull && this._isSortedIn && !this._window.is_fullscreen())
             this._window.make_fullscreen();
+        this._isPlacing = false;
         const frame = this._window.get_frame_rect();
         const buffer = this._window.get_buffer_rect();
         const above = isFull ? 0 : this._above;
