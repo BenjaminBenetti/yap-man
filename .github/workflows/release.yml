@@ -134,10 +134,10 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           cat > "$RUNNER_TEMP/notes.md" <<NOTES
-          **Desktop:** download \`yap-man-gnome-extension.zip\`, then log out and in again after:
+          **Desktop:** this installs or updates it. Log out and back in afterwards.
 
           \`\`\`
-          gnome-extensions install --force yap-man-gnome-extension.zip
+          curl -fsSL https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/install.sh | bash
           \`\`\`
 
           **Server:** \`$image-server:$version\`, and for speech to text on a GPU \`$image-speech:$version\`

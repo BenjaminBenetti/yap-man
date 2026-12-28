@@ -52,7 +52,9 @@ test: lint
 
 lint:
 	golangci-lint run ./...
-	shellcheck extension/src/bin/yap-man testdesktop/session/*.sh testdesktop/session/bin/*
+	shellcheck install.sh extension/src/bin/yap-man testdesktop/session/*.sh testdesktop/session/bin/*
+	@jq -e --arg gnome "$$(sed -n 's/^readonly GNOME=//p' install.sh)" '."shell-version" == [$$gnome]' \
+		extension/src/metadata.json > /dev/null || { echo "install.sh and metadata.json name other versions of GNOME"; exit 1; }
 
 ## check-static: fail if a built binary depends on the system's libraries.
 check-static:
