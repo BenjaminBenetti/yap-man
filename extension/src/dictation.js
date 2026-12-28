@@ -5,21 +5,24 @@ import {ProgramProcess, yapMan} from './engine/programProcess.js';
  *
  *   hold:        prepareHold ─► startHold ─► listening ─► finishHold ─► working ─► onText
  *                            └► giveUpHold
- *   hands-free:  toggleHandsFree ─► listening ─► onText, onText... ─► toggleHandsFree,
- *                which drops what has not become a text yet
+ *   hands-free:  setHandsFree ─► listening ─► onText, onText... ─► setHandsFree, which
+ *                drops what has not become a text yet. A hold interrupts it
  *   edit:        startEdit, setOriginal ─► listening ─► onEdited, or onEditFailed
  */
 export class Dictation {
     /**
      * @param {object} options - where to report to
-     * @param {Function} options.getWording - tells how close the text stays to what is said
+     * @param {Function} options.getWording - tells how close the text stays to what is said,
+     *     called with whether that is in hands-free mode
      * @param {Function} options.getPace - tells how long to wait for more after a pause in
      *     hands-free mode, where 1 is as long as usual
      * @param {Function} options.getCancelEcho - tells whether to take what the computer plays
      *     out of the microphone in hands-free mode
-     * @param {Function} options.onText - called with a text and whether to press Enter
+     * @param {Function} options.onText - called with a text and whether it was said in
+     *     hands-free mode
      * @param {Function} options.onDraft - called with the number of something that is being
-     *     said, the words so far, and whether nothing more will be said
+     *     said, the words so far, whether nothing more will be said, and whether it is said
+     *     in hands-free mode
      * @param {Function} options.onDraftEnd - called with that number when its draft is done with
      * @param {Function} options.onEdited - called with the text of an edit
      * @param {Function} options.onEditFailed - called when an edit has ended without one
@@ -68,11 +71,11 @@ export class Dictation {
 
     /**
      * Starts listening ahead of startHold, so that the first word is not missed.
-     * Nothing shows yet. Does nothing in hands-free mode, which already listens, or
-     * during an edit.
+     * Nothing shows yet. Hands-free mode pauses until finishHold or giveUpHold. Does
+     * nothing during an edit.
      */
     prepareHold() {
-        if (this._handsFree || this._isEditing)
+        if (this._isEditing)
             return;
         this._isPrepared = true;
         this._start('hold');
@@ -89,7 +92,7 @@ export class Dictation {
 
     /** Listens until finishHold. */
     startHold() {
-        if (this._handsFree || this._isEditing)
+        if (this._isEditing)
             return;
         if (!this._isPrepared)
             this._start('hold');
@@ -99,8 +102,8 @@ export class Dictation {
 
     /** Stops listening; the text follows. */
     finishHold() {
-        if (!this._handsFree && !this._isEditing)
-            this._engine.send({command: 'stop'});
+        if (!this._isEditing)
+            this._engine.send({command: 'stop', mode: 'hold'});
     }
 
     /**
@@ -174,7 +177,7 @@ export class Dictation {
         this._engine.send({
             command: 'start',
             mode,
-            style: this._getWording(),
+            style: this._getWording(mode === 'hands-free'),
             pace: this._getPace(),
             cancelEcho: this._getCancelEcho(),
         });
@@ -224,7 +227,7 @@ export class Dictation {
         case 'draft':
             this._lastId = event.id;
             if (event.id > this._lastDropped)
-                this._onDraft(event.id, event.text ?? '', Boolean(event.final));
+                this._onDraft(event.id, event.text ?? '', Boolean(event.final), Boolean(event.submit));
             break;
         case 'dropped':
             this._onDraftEnd(event.id);

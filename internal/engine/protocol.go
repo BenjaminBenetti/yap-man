@@ -46,7 +46,8 @@ type Command struct {
 	// there, so that the first word is not missed. pace and echo change Pace and
 	// CancelEcho of the recording in progress.
 	Command string `json:"command"`
-	// Mode is for start.
+	// Mode is for start. A hold interrupts hands-free mode, which goes on after it. With
+	// stop, only a recording in this mode stops.
 	Mode Mode `json:"mode,omitempty"`
 	// Style is how close the text stays to the words: tidy if left out. For start.
 	Style wording.Style `json:"style,omitempty"`
@@ -89,7 +90,8 @@ type Event struct {
 	Text string `json:"text,omitempty"`
 	// Final is set on a draft when nothing more is said, and the text is next.
 	Final bool `json:"final,omitempty"`
-	// Submit asks for Enter to be pressed after the text.
+	// Submit is set if it was said in hands-free mode, which asks for Enter to be pressed
+	// after the text; with a text or a draft.
 	Submit bool `json:"submit,omitempty"`
 	// Message says what went wrong, worded for the person dictating.
 	Message string `json:"message,omitempty"`

@@ -31,7 +31,6 @@ export class DraftView {
         this._bubble = new Bubble(overlay);
         this._drafts = new Map();
         this._waiting = false;
-        this._isPrivate = false;
         this._question = null;
         this._spinId = 0;
         this._pauseId = 0;
@@ -40,16 +39,6 @@ export class DraftView {
     // ===========================================
     // What there is to show
     // ===========================================
-
-    /**
-     * @param {boolean} isPrivate - whether what is said is not for the focused app, so that
-     *     only the bubble shows it
-     */
-    setPrivate(isPrivate) {
-        this._isPrivate = isPrivate;
-        this._appText.showDraft('');
-        this._render();
-    }
 
     /**
      * @param {string|null} question - what the bubble asks for until someone talks. What is
@@ -73,9 +62,11 @@ export class DraftView {
      * @param {number} id - which thing that is said
      * @param {string} text - the words so far
      * @param {boolean} isFinal - whether nothing more will be said
+     * @param {boolean} isPrivate - whether it is not for the focused app, so that only the
+     *     bubble shows it
      */
-    setDraft(id, text, isFinal) {
-        this._drafts.set(id, {text, isFinal});
+    setDraft(id, text, isFinal, isPrivate) {
+        this._drafts.set(id, {text, isFinal, isPrivate});
         this._render();
     }
 
@@ -88,7 +79,8 @@ export class DraftView {
     }
 
     /**
-     * @param {boolean} waiting - whether hands-free mode is waiting for someone to talk
+     * @param {boolean} waiting - whether hands-free mode is waiting for someone to talk to
+     *     the focused app
      */
     setWaiting(waiting) {
         this._waiting = waiting;
@@ -143,7 +135,7 @@ export class DraftView {
     _render() {
         if (this._pauseId)
             return;
-        const drafts = [...this._drafts.values()];
+        const drafts = this._draftsToShow();
         const isWorking = drafts.length > 0 && drafts.every(draft => draft.isFinal);
         this._spin(isWorking);
         if (drafts.length === 0) {
@@ -153,21 +145,31 @@ export class DraftView {
         }
         const text = drafts.map(draft => draft.text).filter(Boolean).join(' ');
         const sign = isWorking ? this._meter.spinner : this._meter.block;
-        this._showInApp(`${this._fit(text)}${text ? ' ' : ''}${sign}`);
+        this._showInApp(drafts[0].isPrivate ? '' : `${this._fit(text)}${text ? ' ' : ''}${sign}`);
         this._bubble.showDraft(text, sign, isWorking ? 'working' : 'listening', this._appText.cursor);
+    }
+
+    /**
+     * @returns {object[]} the drafts for the focused app; the private ones if there are none,
+     *     as those are for someone else and do not belong in the same sentence
+     */
+    _draftsToShow() {
+        const drafts = [...this._drafts.values()];
+        const open = drafts.filter(({isPrivate}) => !isPrivate);
+        return open.length > 0 ? open : drafts;
     }
 
     /**
      * @param {string} draft - what to show at the text cursor
      */
     _showInApp(draft) {
-        if (!this._isPrivate && this._question === null)
+        if (this._question === null)
             this._appText.showDraft(draft);
     }
 
     /** Shows the question or that hands-free mode listens, or nothing. */
     _renderWaiting() {
-        if (this._question !== null || (this._waiting && !this._isPrivate))
+        if (this._question !== null || this._waiting)
             this._bubble.showDraft('', this._meter.block, 'listening', this._appText.cursor, this._question ?? undefined);
         else
             this._bubble.dismiss();

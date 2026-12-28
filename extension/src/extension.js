@@ -44,15 +44,11 @@ export default class YapManExtension extends Extension {
         this._soundOutput = new SoundOutput(() => this._dictation.followCancelEcho());
         this._dictation = new Dictation({
             // The agent needs no clean text, and has it sooner without.
-            getWording: () => this._control.isOn ? 'as-said' : this._settings.get_string('wording'),
+            getWording: handsFree => this._isForAgent(handsFree) ? 'as-said' : this._settings.get_string('wording'),
             getPace: () => this._settings.get_double('pace'),
             getCancelEcho: () => this._settings.get_boolean('cancel-echo') && !this._soundOutput.isHeadphones,
-            onText: (text, submit) => this._take(text, submit),
-            onDraft: (id, text, isFinal) => {
-                this._control.follow(text, isFinal);
-                if (!this._control.isWaitingForWords)
-                    this._view.setDraft(id, text, isFinal);
-            },
+            onText: (text, handsFree) => this._take(text, handsFree),
+            onDraft: (id, text, isFinal, handsFree) => this._showDraft(id, text, isFinal, handsFree),
             onDraftEnd: id => this._view.removeDraft(id),
             onEdited: text => this._editMode.finish(text),
             onEditFailed: () => this._editMode.fail(),
@@ -179,7 +175,6 @@ export default class YapManExtension extends Extension {
                 // What was being said was for whoever listened before.
                 this._editMode.stop();
                 this._dictation.cancel();
-                this._view.setPrivate(on);
                 this._dictation.setHandsFree(on);
                 this._indicator.showControl(on);
             },
@@ -234,30 +229,56 @@ export default class YapManExtension extends Extension {
         this._indicator.showState(state, handsFree);
         if (state === 'idle')
             this._view.clear();
-        this._view.setWaiting(handsFree && state === 'listening');
+        this._view.setWaiting(handsFree && state === 'listening' && !this._isForAgent(handsFree));
         this._control.setListening(handsFree);
         this._editMode.follow(state);
+    }
+
+    /**
+     * What is said with the space bar held always goes into the focused app.
+     *
+     * @param {boolean} handsFree - whether something is said in hands-free mode
+     * @returns {boolean} whether it is for the agent, and not for the focused app
+     */
+    _isForAgent(handsFree) {
+        return handsFree && this._control.isOn;
+    }
+
+    /**
+     * @param {number} id - which thing that is said
+     * @param {string} text - the words so far
+     * @param {boolean} isFinal - whether nothing more will be said
+     * @param {boolean} handsFree - whether it is said in hands-free mode
+     */
+    _showDraft(id, text, isFinal, handsFree) {
+        const isForAgent = this._isForAgent(handsFree);
+        if (isForAgent) {
+            this._control.follow(text, isFinal);
+            if (this._control.isWaitingForWords)
+                return;
+        }
+        this._view.setDraft(id, text, isFinal, isForAgent);
     }
 
     /**
      * Hands a text to whom it is for: the agent, or the focused app.
      *
      * @param {string} text - the finished text
-     * @param {boolean} submit - whether it was said in hands-free mode
+     * @param {boolean} handsFree - whether it was said in hands-free mode
      */
-    _take(text, submit) {
-        if (this._control.isOn)
+    _take(text, handsFree) {
+        if (this._isForAgent(handsFree))
             this._control.hear(text);
         else
-            this._type(text, submit);
+            this._type(text, handsFree);
     }
 
     /**
      * @param {string} text - the finished text
-     * @param {boolean} submit - whether it was said in hands-free mode
+     * @param {boolean} handsFree - whether it was said in hands-free mode
      */
-    _type(text, submit) {
-        const pressEnter = submit && this._settings.get_boolean('press-enter');
+    _type(text, handsFree) {
+        const pressEnter = handsFree && this._settings.get_boolean('press-enter');
         // The space keeps the next text from sticking to this one.
         this._typist.type(pressEnter ? text : `${text} `, pressEnter);
     }

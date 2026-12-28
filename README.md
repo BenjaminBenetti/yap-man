@@ -7,7 +7,8 @@ your own server, or on the computer that you talk to.
 
 - **Hold the space bar and talk.** It types about four spaces first, takes them
   back and starts listening. Let go, and the text goes into whatever has keyboard
-  focus. Tapping it, or holding it for less, still types spaces.
+  focus. Tapping it, or holding it for less, still types spaces. It works like that
+  in hands-free mode and computer control too, which pause meanwhile.
 - **Super+Space** turns hands-free mode on and off: talk, and when you are done
   the text is typed and Enter is pressed. If you go on before the text is there,
   it all becomes one text; a noise does not count. Turning it off drops what you
@@ -172,6 +173,9 @@ account has.
 - **Super+Space** mutes the microphone and unmutes it. The agent goes on with its
   work meanwhile. Once there is nothing to show, only a small, faint logo with a
   slash stays in the top left corner.
+- **Holding the space bar still types**, whether the microphone is muted or not. What
+  you say that way goes into whatever has keyboard focus, and the agent does not
+  hear it.
 - **It gets out of the way of a video.** After 20 seconds without a word, the sign
   over a full-screen window shrinks to that small logo too. It comes back when you
   say something of two words or more.

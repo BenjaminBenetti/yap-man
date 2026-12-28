@@ -35,6 +35,9 @@ const (
 	// joinable is the longest turn that what is said next is still added to. It
 	// leaves room below the longest turn, or talk without end would never be sent.
 	joinable = 4 * time.Minute
+	// missable is how many pieces of audio are kept that a hold hides from hands-free
+	// mode: 5 s. By then it is clear whether the key is held or typed.
+	missable = 250
 	// backlog is how many texts can be waiting for the server.
 	backlog = 32
 )
@@ -60,8 +63,12 @@ type Server interface {
 	Draft(ctx context.Context, pcm []byte) (string, error)
 }
 
-// Engine runs one recording at a time. All its state belongs to the goroutine
-// in Run; everything else reaches it through the inbox.
+// Engine runs one recording at a time, but a hold can interrupt hands-free mode. All
+// its state belongs to the goroutine in Run; everything else reaches it through the
+// inbox.
+//
+//	hands-free ─► hold starts ─► interrupted ─┬─ the hold ends ─► goes on
+//	                                          └─ it was no hold ─► hears what it missed, goes on
 type Engine struct {
 	recorder Recorder
 	// echoless leaves out what the computer plays.
@@ -72,9 +79,11 @@ type Engine struct {
 	inbox   chan func()
 	jobs    chan *job
 	session *session
-	pending int
-	state   State
-	lastID  int
+	// interrupted is what goes on after session; nil if nothing does.
+	interrupted *session
+	pending     int
+	state       State
+	lastID      int
 	// cancelJobs drops the dictations that are being worked on.
 	cancelJobs context.CancelFunc
 	jobsCtx    context.Context
@@ -97,6 +106,8 @@ type session struct {
 	talking  bool
 	stopping bool
 	pieces   int
+	// missed is what the microphone heard while a hold interrupted this.
+	missed []audio.Piece
 	// turnID tells a late judgement about an earlier pause from a current one.
 	turnID int
 	// said is what is being said right now; nil while nobody talks.
@@ -187,41 +198,76 @@ func (e *Engine) carryOut(ctx context.Context, command Command) {
 			// They are talking again already: the last recording ends here.
 			e.finishHold(e.session)
 		}
-		if e.session == nil {
+		switch {
+		case e.session == nil:
 			e.start(ctx, command)
+		case e.session.mode == HandsFree && command.Mode == Hold:
+			interrupted := e.session
+			e.start(ctx, command)
+			e.interrupted = interrupted
 		}
 	case "text":
 		if e.session != nil && e.session.original != nil {
 			e.session.original.set(command.Text)
 		}
 	case "pace":
-		if e.session != nil && e.session.mode == HandsFree {
-			e.session.setPace(command.Pace)
+		if listening := e.handsFree(); listening != nil {
+			listening.setPace(command.Pace)
 		}
 	case "echo":
-		if e.session != nil && e.session.mode == HandsFree && e.session.cancelsEcho != command.CancelEcho {
-			e.session.stop()
-			e.session.cancelsEcho = command.CancelEcho
-			e.listen(ctx, e.session)
+		if listening := e.handsFree(); listening != nil && listening.cancelsEcho != command.CancelEcho {
+			listening.stop()
+			listening.cancelsEcho = command.CancelEcho
+			e.listen(ctx, listening)
 		}
 	case "stop":
-		if e.session != nil {
+		// A hold may have ended by itself, and what it interrupted is to go on.
+		if e.session != nil && (command.Mode == "" || command.Mode == e.session.mode) {
 			e.stopSoon(ctx, e.session)
 		}
 	case "discard":
-		if e.session != nil {
-			said := e.session.said
-			e.end()
-			e.drop(said)
+		if e.session != nil && e.session.mode == Hold {
+			e.discard(ctx)
 		}
 	case "cancel":
-		if e.session != nil {
-			e.drop(e.session.said)
-		}
 		// First, or ending could still hand over a text.
 		e.cancelJobs()
-		e.end()
+		for e.session != nil {
+			e.drop(e.session.said)
+			e.end()
+		}
 		e.jobsCtx, e.cancelJobs = context.WithCancel(ctx)
+	}
+}
+
+// find returns the recording that fits: the one in progress, or the one that it
+// interrupts. It returns nil if neither does.
+func (e *Engine) find(fits func(*session) bool) *session {
+	for _, each := range []*session{e.session, e.interrupted} {
+		if each != nil && fits(each) {
+			return each
+		}
+	}
+	return nil
+}
+
+// handsFree returns the recording in hands-free mode, if there is one.
+func (e *Engine) handsFree() *session {
+	return e.find(func(each *session) bool { return each.mode == HandsFree })
+}
+
+// discard drops a hold that was none: the key was only typed. What it interrupted
+// hears what it has missed.
+func (e *Engine) discard(ctx context.Context) {
+	said := e.session.said
+	var missed []audio.Piece
+	if e.interrupted != nil {
+		missed = e.interrupted.missed
+	}
+	e.end()
+	e.drop(said)
+	for _, piece := range missed {
+		e.hear(ctx, e.session, piece)
 	}
 }
 
@@ -238,7 +284,7 @@ func (e *Engine) start(ctx context.Context, command Command) {
 	if command.Mode.hasTurns() {
 		current.turns = turn.NewSegmenter(turn.DefaultTiming)
 	} else {
-		current.said = e.open()
+		current.said = e.open(current)
 	}
 	if command.Mode == HandsFree {
 		current.setPace(command.Pace)
@@ -277,6 +323,9 @@ func (e *Engine) send(ctx context.Context, handle func()) {
 
 // hear takes in one piece of audio.
 func (e *Engine) hear(ctx context.Context, from *session, piece audio.Piece) {
+	if from == e.interrupted && len(from.missed) < missable {
+		from.missed = append(from.missed, piece)
+	}
 	if from != e.session {
 		return
 	}
@@ -303,9 +352,9 @@ func (e *Engine) hearTurn(ctx context.Context, from *session, piece audio.Piece)
 	case turn.Started:
 		from.unsure = from.sent != nil
 		if from.unsure {
-			from.said = e.openUnheard()
+			from.said = e.openUnheard(from)
 		} else {
-			from.said = e.open()
+			from.said = e.open(from)
 		}
 		from.talking = true
 		from.turnID++
@@ -411,7 +460,8 @@ func (e *Engine) judge(ctx context.Context, from *session) {
 		}
 		e.send(ctx, func() {
 			// They may have gone on talking while the server was listening.
-			if from == e.session && from.turnID == id && from.talking && from.turns.Quiet() >= paused {
+			isOpen := from == e.session || from == e.interrupted
+			if isOpen && from.turnID == id && from.talking && from.turns.Quiet() >= paused {
 				e.finishTurn(from)
 			}
 		})
@@ -472,21 +522,32 @@ func (e *Engine) finishHold(from *session) {
 	e.submit(&job{pcm: from.pcm, style: from.style, said: from.said})
 }
 
-// end closes the microphone and drops the recording.
+// end closes the microphone and drops the recording. What it interrupted goes on.
 func (e *Engine) end() {
-	if ended := e.session; ended != nil {
-		ended.stop()
-		e.session = nil
-		e.handOver(ended)
+	ended := e.session
+	if ended == nil {
+		return
 	}
+	ended.stop()
+	e.session, e.interrupted = e.interrupted, nil
+	if e.session != nil {
+		e.session.missed = nil
+	}
+	e.handOver(ended)
 }
 
 // microphoneFailed ends the recording, keeping what was heard so far.
 func (e *Engine) microphoneFailed(from *session, err error) {
-	if from != e.session {
+	if from != e.session && from != e.interrupted {
 		return
 	}
 	e.emitter.Emit(Event{Event: "error", Message: err.Error()})
+	if from == e.interrupted {
+		e.interrupted = nil
+		e.drop(from.said)
+		e.handOver(from)
+		return
+	}
 	if from.mode.hasTurns() {
 		if from.talking {
 			e.finishTurn(from)
@@ -563,8 +624,8 @@ func (e *Engine) carry(next *job) (string, error) {
 //	text ─► quiet for long enough? ─ yes ─► a sound that may be talking? ─ no ─► gone
 //	        └ no: until due                 └ yes: until weighed, or longestDoubt
 func (e *Engine) holdBack(ctx context.Context, done *job, text string, err error) bool {
-	from := e.session
-	if from == nil || from.sent != done || err != nil {
+	from := e.find(func(each *session) bool { return each.sent == done })
+	if from == nil || err != nil {
 		return false
 	}
 	wait := time.Until(done.due)
@@ -606,8 +667,8 @@ func (e *Engine) limitDoubt(ctx context.Context, from *session) {
 func (e *Engine) finished(done *job, text string, err error) {
 	defer done.drop()
 	e.pending--
-	if e.session != nil && e.session.sent == done {
-		e.session.sent = nil
+	if from := e.find(func(each *session) bool { return each.sent == done }); from != nil {
+		from.sent = nil
 	}
 	switch {
 	case done.ctx.Err() != nil:

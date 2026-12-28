@@ -19,6 +19,8 @@ const draftTimeout = 5 * time.Second
 type utterance struct {
 	id    int
 	draft draft.Draft
+	// submit is set if it is said in hands-free mode.
+	submit bool
 	// final is set once nothing more will be said.
 	final bool
 	// gone is set once the text is there, or never will be.
@@ -29,17 +31,16 @@ type utterance struct {
 }
 
 // open begins an utterance.
-func (e *Engine) open() *utterance {
-	e.lastID++
-	said := &utterance{id: e.lastID}
-	e.showDraft(said)
+func (e *Engine) open(from *session) *utterance {
+	said := e.openUnheard(from)
+	e.reveal(said)
 	return said
 }
 
 // openUnheard begins an utterance that shows once there are words in it.
-func (e *Engine) openUnheard() *utterance {
+func (e *Engine) openUnheard(from *session) *utterance {
 	e.lastID++
-	return &utterance{id: e.lastID, unheard: true}
+	return &utterance{id: e.lastID, submit: from.mode == HandsFree, unheard: true}
 }
 
 // reveal shows an utterance, whether there are words in it or not.
@@ -61,7 +62,7 @@ func (e *Engine) showDraft(said *utterance) {
 		// Speech to text ends every recording like a sentence, even halfway.
 		text = strings.TrimRight(text, ".,")
 	}
-	e.emitter.Emit(Event{Event: "draft", ID: said.id, Text: text, Final: said.final})
+	e.emitter.Emit(Event{Event: "draft", ID: said.id, Text: text, Final: said.final, Submit: said.submit})
 }
 
 // drop tells the desktop that no text will come.
@@ -98,8 +99,8 @@ func (e *Engine) ask(ctx context.Context, said *utterance, request *draft.Reques
 		defer cancel()
 		text, err := e.server.Draft(asking, pcm)
 		e.send(ctx, func() {
-			from := e.session
-			isWeighed := from != nil && from.unsure && from.said == said
+			from := e.find(func(each *session) bool { return each.unsure && each.said == said })
+			isWeighed := from != nil
 			switch {
 			case err != nil:
 				// The text itself will say what is wrong, if it is still wrong then.
