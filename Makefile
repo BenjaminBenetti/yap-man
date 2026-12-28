@@ -49,7 +49,7 @@ extension: build echo
 ## test: lint, then the unit tests.
 test: lint
 	go test ./...
-	node --test 'extension/test/**/*.test.js'
+	node --test $(wildcard extension/test/*/*.test.js)
 
 lint:
 	golangci-lint run ./...
