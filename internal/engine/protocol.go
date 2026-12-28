@@ -40,11 +40,11 @@ func (m Mode) hasTurns() bool {
 
 // Command is one line from the desktop.
 type Command struct {
-	// Command is "start", "text", "pace", "stop", "discard" or "cancel". stop keeps what
-	// was said, discard drops it, and cancel drops the texts that are on their way too.
-	// text has the text to change; the recording is started before it is there, so
-	// that the first word is not missed. pace changes the pace of the recording in
-	// progress.
+	// Command is "start", "text", "pace", "echo", "stop", "discard" or "cancel". stop
+	// keeps what was said, discard drops it, and cancel drops the texts that are on
+	// their way too. text has the text to change; the recording is started before it is
+	// there, so that the first word is not missed. pace and echo change Pace and
+	// CancelEcho of the recording in progress.
 	Command string `json:"command"`
 	// Mode is for start.
 	Mode Mode `json:"mode,omitempty"`
@@ -53,6 +53,9 @@ type Command struct {
 	// Pace is how long to wait for more after a pause, in hands-free mode: 1 is as long
 	// as usual, which is also what leaving it out means. For start and pace.
 	Pace float64 `json:"pace,omitempty"`
+	// CancelEcho takes what the computer plays out of what the microphone hears, in
+	// hands-free mode. For start and echo.
+	CancelEcho bool `json:"cancelEcho,omitempty"`
 	// Text is for text.
 	Text string `json:"text,omitempty"`
 }

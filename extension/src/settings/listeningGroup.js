@@ -25,14 +25,24 @@ function ignoreScrolling(widget) {
     }
 }
 
-/** The part of the settings window about when something that was said is submitted. */
-export const PaceGroup = GObject.registerClass(
-class YapManPaceGroup extends Adw.PreferencesGroup {
+/** The part of the settings window about listening without a key being held. */
+export const ListeningGroup = GObject.registerClass(
+class YapManListeningGroup extends Adw.PreferencesGroup {
     /**
      * @param {Gio.Settings} settings - the extension's settings
      */
     _init(settings) {
         super._init({title: 'Hands-free and computer control'});
+        this._addPace(settings);
+        this._addEcho(settings);
+    }
+
+    /**
+     * Adds when something that was said is submitted.
+     *
+     * @param {Gio.Settings} settings - the extension's settings
+     */
+    _addPace(settings) {
         const row = new Adw.ActionRow({
             title: 'Submit delay',
             subtitle: 'How long it waits after you stop talking, in case there is more.',
@@ -47,5 +57,19 @@ class YapManPaceGroup extends Adw.PreferencesGroup {
         row.add_suffix(scale);
         this.add(row);
         settings.bind('pace', adjustment, 'value', Gio.SettingsBindFlags.DEFAULT);
+    }
+
+    /**
+     * Adds whether it listens to what the computer plays.
+     *
+     * @param {Gio.Settings} settings - the extension's settings
+     */
+    _addEcho(settings) {
+        const row = new Adw.SwitchRow({
+            title: 'Echo cancellation',
+            subtitle: 'Leaves out videos and music that this computer plays. Off by itself with headphones.',
+        });
+        this.add(row);
+        settings.bind('cancel-echo', row, 'active', Gio.SettingsBindFlags.DEFAULT);
     }
 });

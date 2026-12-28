@@ -39,9 +39,10 @@ const (
 	backlog = 32
 )
 
-// Recorder passes audio from the microphone to sink until ctx is done.
+// Recorder passes audio from the microphone to sink until ctx is done. The audio is
+// only valid during the call.
 type Recorder interface {
-	Record(ctx context.Context, sink func(pcm []byte)) error
+	Record(ctx context.Context, sink func(audio.Piece)) error
 }
 
 // Server turns speech into text and judges whether a speaker is done.
@@ -63,6 +64,8 @@ type Server interface {
 // in Run; everything else reaches it through the inbox.
 type Engine struct {
 	recorder Recorder
+	// echoless leaves out what the computer plays.
+	echoless Recorder
 	server   Server
 	emitter  *Emitter
 
@@ -81,9 +84,12 @@ type Engine struct {
 type session struct {
 	mode  Mode
 	style wording.Style
-	stop  context.CancelFunc
-	pcm   []byte
-	turns *turn.Segmenter
+	// stop closes the microphone.
+	stop context.CancelFunc
+	// cancelsEcho is whether what the computer plays is left out.
+	cancelsEcho bool
+	pcm         []byte
+	turns       *turn.Segmenter
 	// pace is how long to wait for more after a pause in hands-free mode, compared to
 	// usual.
 	pace     float64
@@ -138,10 +144,11 @@ type job struct {
 	original *original
 }
 
-// New returns an Engine.
-func New(recorder Recorder, server Server, emitter *Emitter) *Engine {
+// New returns an Engine. echoless is recorder without what the computer plays.
+func New(recorder, echoless Recorder, server Server, emitter *Emitter) *Engine {
 	return &Engine{
 		recorder: recorder,
+		echoless: echoless,
 		server:   server,
 		emitter:  emitter,
 		inbox:    make(chan func(), 64),
@@ -191,6 +198,12 @@ func (e *Engine) carryOut(ctx context.Context, command Command) {
 		if e.session != nil && e.session.mode == HandsFree {
 			e.session.setPace(command.Pace)
 		}
+	case "echo":
+		if e.session != nil && e.session.mode == HandsFree && e.session.cancelsEcho != command.CancelEcho {
+			e.session.stop()
+			e.session.cancelsEcho = command.CancelEcho
+			e.listen(ctx, e.session)
+		}
 	case "stop":
 		if e.session != nil {
 			e.stopSoon(ctx, e.session)
@@ -212,10 +225,9 @@ func (e *Engine) carryOut(ctx context.Context, command Command) {
 	}
 }
 
-// start opens the microphone.
+// start begins a recording.
 func (e *Engine) start(ctx context.Context, command Command) {
-	recording, stop := context.WithCancel(ctx)
-	current := &session{mode: command.Mode, style: command.Style, stop: stop}
+	current := &session{mode: command.Mode, style: command.Style}
 	if command.Mode == Edit {
 		current.style = wording.AsSaid
 		current.original = newOriginal()
@@ -230,12 +242,24 @@ func (e *Engine) start(ctx context.Context, command Command) {
 	}
 	if command.Mode == HandsFree {
 		current.setPace(command.Pace)
+		current.cancelsEcho = command.CancelEcho
 	}
 	e.session = current
+	e.listen(ctx, current)
+}
+
+// listen opens the microphone.
+func (e *Engine) listen(ctx context.Context, current *session) {
+	recording, stop := context.WithCancel(ctx)
+	current.stop = stop
+	recorder := e.recorder
+	if current.cancelsEcho {
+		recorder = e.echoless
+	}
 	go func() {
-		err := e.recorder.Record(recording, func(pcm []byte) {
-			piece := append([]byte(nil), pcm...)
-			e.send(recording, func() { e.hear(ctx, current, piece) })
+		err := recorder.Record(recording, func(piece audio.Piece) {
+			kept := piece.Clone()
+			e.send(recording, func() { e.hear(ctx, current, kept) })
 		})
 		if err != nil {
 			e.send(ctx, func() { e.microphoneFailed(current, err) })
@@ -252,16 +276,16 @@ func (e *Engine) send(ctx context.Context, handle func()) {
 }
 
 // hear takes in one piece of audio.
-func (e *Engine) hear(ctx context.Context, from *session, pcm []byte) {
+func (e *Engine) hear(ctx context.Context, from *session, piece audio.Piece) {
 	if from != e.session {
 		return
 	}
 	if from.mode.hasTurns() {
-		e.hearTurn(ctx, from, pcm)
+		e.hearTurn(ctx, from, piece)
 	} else {
-		from.pcm = append(from.pcm, pcm...)
+		from.pcm = append(from.pcm, piece.Sound...)
 		from.talking = true
-		if from.ending.Feed(pcm) || audio.Duration(from.pcm) >= longestHold {
+		if from.ending.Feed(piece.Sound) || audio.Duration(from.pcm) >= longestHold {
 			e.finishHold(from)
 			return
 		}
@@ -269,13 +293,13 @@ func (e *Engine) hear(ctx context.Context, from *session, pcm []byte) {
 	e.updateDraft(ctx, from)
 	from.pieces++
 	if from.pieces%levelEvery == 0 {
-		e.emitter.Emit(Event{Event: "level", Level: audio.Loudness(pcm), Talking: from.talking})
+		e.emitter.Emit(Event{Event: "level", Level: audio.Loudness(piece.Voice), Talking: from.talking})
 	}
 }
 
 // hearTurn takes in one piece of audio in a mode that has turns.
-func (e *Engine) hearTurn(ctx context.Context, from *session, pcm []byte) {
-	switch from.turns.Feed(pcm) {
+func (e *Engine) hearTurn(ctx context.Context, from *session, piece audio.Piece) {
+	switch from.turns.Feed(piece) {
 	case turn.Started:
 		from.unsure = from.sent != nil
 		if from.unsure {

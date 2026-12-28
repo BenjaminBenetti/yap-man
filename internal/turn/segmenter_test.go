@@ -28,7 +28,7 @@ func sound(level float64, d time.Duration) []byte {
 func feed(s *Segmenter, pcm []byte) []Event {
 	var events []Event
 	for piece := range slices.Chunk(pcm, audio.Bytes(frame)) {
-		if event := s.Feed(piece); event != Nothing {
+		if event := s.Feed(audio.Plain(piece)); event != Nothing {
 			events = append(events, event)
 		}
 	}
@@ -142,7 +142,7 @@ func TestThinkingPause(t *testing.T) {
 	feed := func(pcm []byte) (ended bool) {
 		step := audio.Bytes(20 * time.Millisecond)
 		for at := 0; at < len(pcm); at += step {
-			if segmenter.Feed(pcm[at:at+step]) == Ended {
+			if segmenter.Feed(audio.Plain(pcm[at:at+step])) == Ended {
 				return true
 			}
 		}
@@ -156,5 +156,35 @@ func TestThinkingPause(t *testing.T) {
 	}
 	if !feed(sound(0.002, 2*time.Second)) {
 		t.Error("the turn never ended")
+	}
+}
+
+// TestCleaned checks a microphone that a video was taken out of: the voice alone tells
+// whether someone talks, and what is kept is the sound.
+func TestCleaned(t *testing.T) {
+	s := NewSegmenter(DefaultTiming)
+	clean := func(voice, rest float64, d time.Duration) []Event {
+		var events []Event
+		voices := slices.Collect(slices.Chunk(sound(voice, d), audio.Bytes(frame)))
+		for i, piece := range slices.Collect(slices.Chunk(sound(rest, d), audio.Bytes(frame))) {
+			if event := s.Feed(audio.Piece{Sound: piece, Voice: voices[i], IsCleaned: true}); event != Nothing {
+				events = append(events, event)
+			}
+		}
+		return events
+	}
+	const room = 0.01
+	expect(t, "the room", feed(s, sound(room, 3*time.Second)))
+	expect(t, "a video", clean(0.0005, 0.1, 5*time.Second))
+	expect(t, "the room after it", feed(s, sound(room, 3*time.Second)))
+	expect(t, "a video again", clean(0.0005, 0.1, 3*time.Second))
+	expect(t, "talking", clean(0.1, 0.15, time.Second), Started)
+	expect(t, "pausing", clean(0.0005, 0.1, 700*time.Millisecond), Paused)
+	turn := s.Finish()
+	if got, want := audio.Duration(turn), 1700*time.Millisecond+2*DefaultTiming.Preroll-DefaultTiming.Onset; (got - want).Abs() > 100*time.Millisecond {
+		t.Errorf("the turn is %v, want %v", got, want)
+	}
+	if level := audio.Loudness(turn[:audio.Bytes(frame)]); level < 0.05 {
+		t.Errorf("the turn has the voice at %v, and not the sound", level)
 	}
 }

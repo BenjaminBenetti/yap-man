@@ -27,6 +27,8 @@ const (
 // Timing is how long the pieces of a turn last.
 type Timing struct {
 	// Preroll is the audio kept from before speech was noticed.
+	// It is twice as much when what the computer plays was taken out of the audio: that
+	// also takes a bit out of the first word.
 	Preroll time.Duration
 	// Onset is how much sound it takes to count as speech, and not as a click.
 	Onset time.Duration
@@ -74,8 +76,11 @@ const (
 
 // Segmenter finds turns in audio. It is not safe for concurrent use.
 type Segmenter struct {
-	timing  Timing
-	noise   noiseFloor
+	timing Timing
+	noise  noiseFloor
+	// cleanNoise is the noise of a voice that was cleaned, which has hardly any.
+	cleanNoise noiseFloor
+
 	recent  []byte
 	turn    []byte
 	talking bool
@@ -96,13 +101,17 @@ func (s *Segmenter) SetTiming(timing Timing) {
 }
 
 // Feed adds a short piece of audio, about 20 ms, and reports what it meant.
-func (s *Segmenter) Feed(pcm []byte) Event {
-	level := audio.Loudness(pcm)
-	noise := s.noise.update(level)
-	if s.talking {
-		return s.feedTurn(pcm, level < math.Max(noise*quietRatio, quietestQuiet))
+func (s *Segmenter) Feed(piece audio.Piece) Event {
+	level := audio.Loudness(piece.Voice)
+	floor, preroll := &s.noise, s.timing.Preroll
+	if piece.IsCleaned {
+		floor, preroll = &s.cleanNoise, 2*preroll
 	}
-	return s.feedWaiting(pcm, level >= math.Max(noise*startRatio, quietestStart))
+	noise := floor.update(level)
+	if s.talking {
+		return s.feedTurn(piece.Sound, level < math.Max(noise*quietRatio, quietestQuiet))
+	}
+	return s.feedWaiting(piece.Sound, preroll, level >= math.Max(noise*startRatio, quietestStart))
 }
 
 // Turn returns the audio of the turn so far. It is only valid until the next Feed.
@@ -129,10 +138,10 @@ func (s *Segmenter) Finish() []byte {
 	return turn
 }
 
-// feedWaiting listens for someone to start.
-func (s *Segmenter) feedWaiting(pcm []byte, loud bool) Event {
+// feedWaiting listens for someone to start, and keeps preroll of the audio.
+func (s *Segmenter) feedWaiting(pcm []byte, preroll time.Duration, loud bool) Event {
 	s.recent = append(s.recent, pcm...)
-	if extra := len(s.recent) - audio.Bytes(s.timing.Preroll); extra > 0 {
+	if extra := len(s.recent) - audio.Bytes(preroll); extra > 0 {
 		s.recent = s.recent[extra:]
 	}
 	if !loud {

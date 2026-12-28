@@ -6,7 +6,8 @@ FROM mcr.microsoft.com/devcontainers/go:2-1.27-trixie AS go
 FROM fedora:44
 
 RUN dnf -y install --setopt=install_weak_deps=False \
-        # Build tools
+        # Build tools; cmake, ninja and zig are for yap-echo
+        cmake \
         file \
         gcc \
         gh \
@@ -14,11 +15,13 @@ RUN dnf -y install --setopt=install_weak_deps=False \
         glibc-langpack-en \
         jq \
         make \
+        ninja-build \
         openssh-clients \
         procps-ng \
         ShellCheck \
         socat \
         sudo \
+        zig \
         zip \
         # Sound: a virtual microphone, and tools to make and inspect clips
         ffmpeg-free \

@@ -2,6 +2,7 @@ import {Connection} from './connection.js';
 import {Keyboard} from './keyboard.js';
 import {Microphone} from './microphone.js';
 import {Screen} from './screen.js';
+import {Speakers} from './speakers.js';
 
 const element = id => document.getElementById(id);
 const status = element('status');
@@ -38,6 +39,19 @@ async function toggleMicrophone() {
     microphoneButton.lastChild.textContent = `Microphone: ${microphone.isOn ? 'on' : 'off'}`;
 }
 
+const speakersButton = element('speakers');
+const speakers = new Speakers();
+
+/** Turns the sound of the desktop on or off, and shows which. */
+function toggleSpeakers() {
+    if (speakers.isOn)
+        speakers.stop();
+    else
+        speakers.start();
+    speakersButton.setAttribute('aria-pressed', speakers.isOn);
+    speakersButton.textContent = `Sound: ${speakers.isOn ? 'on' : 'off'}`;
+}
+
 /** Fills the screen, and asks for the keys that the real desktop would keep, such as Super. */
 async function fullScreen() {
     await document.querySelector('main').requestFullscreen();
@@ -48,6 +62,7 @@ async function fullScreen() {
 for (const button of document.querySelectorAll('button'))
     button.addEventListener('mousedown', event => event.preventDefault());
 microphoneButton.addEventListener('click', toggleMicrophone);
+speakersButton.addEventListener('click', toggleSpeakers);
 element('hands-free').addEventListener('click', () => keyboard.press('MetaLeft', 'Space'));
 element('control').addEventListener('click', () => keyboard.press('ShiftLeft', 'MetaLeft', 'Space'));
 element('full-screen').addEventListener('click', fullScreen);

@@ -33,7 +33,7 @@ type fakeMic struct {
 }
 
 // Record passes on what is queued until ctx is done or the microphone fails.
-func (m *fakeMic) Record(ctx context.Context, sink func([]byte)) error {
+func (m *fakeMic) Record(ctx context.Context, sink func(audio.Piece)) error {
 	for {
 		select {
 		case <-ctx.Done():
@@ -46,7 +46,7 @@ func (m *fakeMic) Record(ctx context.Context, sink func([]byte)) error {
 					break
 				}
 				time.Sleep(audio.Duration(piece))
-				sink(piece)
+				sink(audio.Plain(piece))
 			}
 			close(next.heard)
 		}
@@ -161,8 +161,10 @@ func (s *fakeServer) judged() int {
 // goes on only once everything has been done: no test depends on how busy the
 // computer is.
 type rig struct {
-	t        *testing.T
-	mic      *fakeMic
+	t   *testing.T
+	mic *fakeMic
+	// echoless is the microphone without what the computer plays.
+	echoless *fakeMic
 	server   *fakeServer
 	commands chan Command
 	events   chan Event
@@ -176,6 +178,7 @@ func newRig(t *testing.T, server *fakeServer) *rig {
 	r := &rig{
 		t:        t,
 		mic:      &fakeMic{sounds: make(chan sound), fail: make(chan error)},
+		echoless: &fakeMic{sounds: make(chan sound), fail: make(chan error)},
 		server:   server,
 		commands: make(chan Command),
 		events:   make(chan Event, 1000),
@@ -183,7 +186,7 @@ func newRig(t *testing.T, server *fakeServer) *rig {
 	}
 	in, out := io.Pipe()
 	t.Cleanup(func() { _ = out.Close() })
-	go New(r.mic, server, NewEmitter(out)).Run(t.Context(), r.commands)
+	go New(r.mic, r.echoless, server, NewEmitter(out)).Run(t.Context(), r.commands)
 	go func() {
 		lines := json.NewDecoder(in)
 		for {
@@ -671,6 +674,45 @@ func TestPace(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestCancelEcho turns leaving out what the computer plays on and off: only hands-free
+// has it, and what is being said goes on when it changes.
+func TestCancelEcho(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, &fakeServer{ended: true})
+		microphone := r.mic
+		start := func(mode Mode) {
+			r.commands <- Command{Command: "start", Mode: mode, CancelEcho: true}
+			r.expect(Event{Event: "state", State: Listening})
+		}
+		for _, mode := range []Mode{Hold, Edit} {
+			r.mic = microphone
+			start(mode)
+			r.say(noise(0, time.Second))
+			r.commands <- Command{Command: "echo"}
+			r.commands <- Command{Command: "echo", CancelEcho: true}
+			r.say(noise(0, time.Second))
+			r.commands <- Command{Command: "cancel"}
+			r.expect(Event{Event: "state", State: Idle})
+		}
+
+		start(HandsFree)
+		r.mic = r.echoless
+		r.say(noise(0, time.Second))
+		r.say(talking(2 * time.Second))
+		r.commands <- Command{Command: "echo", CancelEcho: true} // no change
+		r.commands <- Command{Command: "echo"}
+		r.mic = microphone
+		r.say(talking(2 * time.Second))
+		r.commands <- Command{Command: "echo", CancelEcho: true}
+		r.mic = r.echoless
+		r.say(talking(2 * time.Second))
+		r.say(noise(0, 3*time.Second))
+		if got := r.server.texts(); len(got) != 1 || got[0] < 6*time.Second || got[0] > 8*time.Second {
+			t.Errorf("recordings of %v, want one with all of it", got)
+		}
+	})
 }
 
 // TestHandsFreePatienceNoise checks that a cup does not hurry a text that waits,

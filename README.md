@@ -29,6 +29,12 @@ your own server, or on the computer that you talk to.
 - **Too fast or too slow for you?** The **Submit delay** in the settings is how long
   hands-free mode and computer control wait after you stop talking, from quick to
   relaxed. If what you said sounds unfinished, they always wait longer.
+- **Watching a video?** Hands-free mode and computer control leave out what the
+  computer plays, so it is not taken for you talking. You can talk over it too; the
+  louder it is, the more words that costs. **Echo cancellation** in the settings
+  turns this off. With headphones it is off by itself, as the microphone does not
+  hear the video then. It uses most of one processor core, and only while something
+  plays.
 - **Clean up**, in the same menu, says what happens to your words:
 
   | | What you get |
@@ -168,8 +174,7 @@ account has.
   slash stays in the top left corner.
 - **It gets out of the way of a video.** After 20 seconds without a word, the sign
   over a full-screen window shrinks to that small logo too. It comes back when you
-  say something of two words or more. Mute it if the video plays through speakers,
-  or the agent takes what is said in there for yours.
+  say something of two words or more.
 - **Shift+Super+Space** ends it at once, whatever it is doing.
 - **It remembers.** The next time goes on with the same conversation, also after
   a restart. To start with a clean slate, say "new conversation", or choose **New
@@ -239,6 +244,10 @@ the key.
   they talk to each other.
 - `extension/`: the GNOME Shell extension: keys, typing, the words as they are
   said, the top bar, the settings window, and the hands and eyes of the agents.
+- `echo/`: yap-echo, a small C++ program that takes what the computer plays out of the
+  microphone, with two models of [LocalVQE](https://github.com/localai-org/LocalVQE):
+  a strict one, which tells whether you talk, and a gentle one, for what you say. It
+  comes with the extension, and `internal/echo` runs it.
 - `cmd/yap-server`: receives recordings and returns text. Runs in a container
   and needs two addresses: a transcription API and a chat API, both
   OpenAI-compatible.
@@ -253,6 +262,7 @@ Open the repo in its dev container, which has all the tools.
 | Command | What it does |
 |---|---|
 | `make build` | Builds static binaries for Intel/AMD and ARM into `dist/` |
+| `make echo` | Builds yap-echo and downloads its models |
 | `make extension` | Puts them into `dist/yap-man-gnome-extension.zip` with the extension |
 | `make desktop` | Tries it all in a GNOME on a web page: see `testdesktop/` |
 | `make test` | Lints, then runs the tests |
@@ -272,7 +282,7 @@ YAP_EDIT_URL=http://ai-machine:8080/v1 YAP_EDIT_KEY=... YAP_EDIT_MODEL=... go te
 ```
 
 The desktop app must stay a single static file that runs on any distro, so
-nothing in it may need cgo.
+nothing in it may need cgo. That is why yap-echo is a program of its own.
 
 ### Releases
 

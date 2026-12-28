@@ -10,6 +10,7 @@ from aiohttp import WSMsgType, web
 
 from microphone import RATE, Microphone
 from screen import Screen
+from speakers import Speakers
 
 PAGE = Path(__file__).resolve().parent.parent / "page"
 LOCAL_NAMES = {"localhost", "127.0.0.1"}
@@ -51,7 +52,7 @@ async def only_this_page(request: web.Request, handler) -> web.StreamResponse:
         raise web.HTTPForbidden(text="open this page as localhost")
     if origin is not None and urlsplit(origin).netloc != request.host:
         raise web.HTTPForbidden(text="wrong origin")
-    if origin is None and request.path in ("/screen", "/microphone"):
+    if origin is None and request.path in ("/screen", "/microphone", "/speakers"):
         raise web.HTTPForbidden(text="no origin")
     response = await handler(request)
     if not response.prepared:
@@ -126,6 +127,27 @@ async def hear_microphone(request: web.Request) -> web.WebSocketResponse:
     return socket
 
 
+async def play_speakers(request: web.Request) -> web.WebSocketResponse:
+    """Sends the sound of the desktop to a browser."""
+    socket = web.WebSocketResponse(heartbeat=10)
+    await socket.prepare(request)
+    speakers = await Speakers.open()
+
+    async def send() -> None:
+        """Sends each piece of sound as it comes."""
+        async for sound in speakers:
+            await socket.send_bytes(sound)
+
+    sending = asyncio.create_task(send())
+    try:
+        async for _ in socket:
+            pass
+    finally:
+        sending.cancel()
+        await speakers.close()
+    return socket
+
+
 async def index(_: web.Request) -> web.FileResponse:
     """Returns the page."""
     return web.FileResponse(PAGE / "index.html")
@@ -154,6 +176,7 @@ def main() -> None:
     app.router.add_get("/healthz", health)
     app.router.add_get("/screen", show_screen)
     app.router.add_get("/microphone", hear_microphone)
+    app.router.add_get("/speakers", play_speakers)
     app.router.add_static("/page", PAGE)
     web.run_app(app, host="127.0.0.1", port=int(os.environ.get("YAP_DESKTOP_PORT", "6080")), print=None)
 

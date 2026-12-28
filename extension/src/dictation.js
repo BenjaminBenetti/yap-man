@@ -15,6 +15,8 @@ export class Dictation {
      * @param {Function} options.getWording - tells how close the text stays to what is said
      * @param {Function} options.getPace - tells how long to wait for more after a pause in
      *     hands-free mode, where 1 is as long as usual
+     * @param {Function} options.getCancelEcho - tells whether to take what the computer plays
+     *     out of the microphone in hands-free mode
      * @param {Function} options.onText - called with a text and whether to press Enter
      * @param {Function} options.onDraft - called with the number of something that is being
      *     said, the words so far, and whether nothing more will be said
@@ -25,9 +27,13 @@ export class Dictation {
      * @param {Function} options.onState - called with the state and whether hands-free is on
      * @param {Function} options.onError - called with a message for the user
      */
-    constructor({getWording, getPace, onText, onDraft, onDraftEnd, onEdited, onEditFailed, onLevel, onState, onError}) {
+    constructor({
+        getWording, getPace, getCancelEcho,
+        onText, onDraft, onDraftEnd, onEdited, onEditFailed, onLevel, onState, onError,
+    }) {
         this._getWording = getWording;
         this._getPace = getPace;
+        this._getCancelEcho = getCancelEcho;
         this._onText = onText;
         this._onDraft = onDraft;
         this._onDraftEnd = onDraftEnd;
@@ -137,6 +143,12 @@ export class Dictation {
             this._engine.send({command: 'pace', pace: this._getPace()});
     }
 
+    /** Takes what the computer plays out of the microphone, or not, as getCancelEcho says now. */
+    followCancelEcho() {
+        if (this._handsFree)
+            this._engine.send({command: 'echo', cancelEcho: this._getCancelEcho()});
+    }
+
     /** Stops listening and drops everything that was said and has not become a text yet. */
     cancel() {
         this._engine.send({command: 'cancel'});
@@ -159,7 +171,13 @@ export class Dictation {
      * @param {string} mode - hold or hands-free
      */
     _start(mode) {
-        this._engine.send({command: 'start', mode, style: this._getWording(), pace: this._getPace()});
+        this._engine.send({
+            command: 'start',
+            mode,
+            style: this._getWording(),
+            pace: this._getPace(),
+            cancelEcho: this._getCancelEcho(),
+        });
     }
 
     /**

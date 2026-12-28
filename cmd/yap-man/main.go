@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/BenjaminBenetti/yap-man/internal/clientconfig"
+	"github.com/BenjaminBenetti/yap-man/internal/echo"
 	"github.com/BenjaminBenetti/yap-man/internal/engine"
 	"github.com/BenjaminBenetti/yap-man/internal/local"
 	"github.com/BenjaminBenetti/yap-man/internal/mic"
@@ -198,6 +199,25 @@ func newEngine(emitter *engine.Emitter) (dictation *engine.Engine, end func(), e
 	if err != nil {
 		return nil, nil, err
 	}
+	quiet, err := echoless(recorder, emitter)
+	if err != nil {
+		return nil, nil, err
+	}
 	places := newPlaces()
-	return engine.New(recorder, route.New(places.pick), emitter), places.close, nil
+	return engine.New(recorder, quiet, route.New(places.pick), emitter), places.close, nil
+}
+
+// echoless returns the microphone without what the computer plays. It stays as it is
+// where only ALSA can record, which has no way to record that.
+func echoless(microphone *mic.Recorder, emitter *engine.Emitter) (engine.Recorder, error) {
+	speakers, err := mic.NewSpeakerRecorder(exec.LookPath)
+	if err != nil {
+		return microphone, nil //nolint:nilerr // it works without
+	}
+	folder, err := echo.DefaultFolder()
+	if err != nil {
+		return nil, err
+	}
+	report := func(err error) { emitter.Emit(engine.Event{Event: "error", Message: err.Error()}) }
+	return echo.NewRecorder(microphone, speakers, folder.Open, report), nil
 }

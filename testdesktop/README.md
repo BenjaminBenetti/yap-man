@@ -15,11 +15,15 @@ browser                              dev container
   page/screen.js     ◄─ pictures ──    server/screen.py      ◄─ GNOME Shell
   page/keyboard.js   ── keys, mouse ─► server/screen.py      ─► GNOME Shell
   page/microphone.js ── sound ───────► server/microphone.py  ─► "Browser" microphone
+  page/speakers.js   ◄─ sound ───────  server/speakers.py    ◄─ "Browser" speakers
 ```
 
 - Keys are sent as they go down and up, so holding the space bar works as it
   does on a real keyboard.
 - The microphone is the browser's. Press **Microphone** on the page once.
+- **Sound** plays what the test desktop plays. With both on, and no headphones, the
+  microphone hears videos in the test desktop as it would on a real one, which is
+  how to try echo cancellation.
 - Your own desktop may take some keys for itself, so the page has buttons for
   Super+Space and Shift+Super+Space.
 - Computer control works too. Its ChatGPT login is kept in the dev container.

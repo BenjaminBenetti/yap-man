@@ -41,8 +41,8 @@ wait_for() {
   return 1
 }
 
-# start_sound provides the microphone that the page feeds. PipeWire is for the
-# picture. The sound goes through PulseAudio, because fleet installs that, which
+# start_sound provides the microphone that the page feeds, and speakers that the page
+# plays. PipeWire is for the picture. The sound goes through PulseAudio, because fleet installs that, which
 # removes PipeWire's version of it.
 start_sound() {
   pipewire &
@@ -52,8 +52,10 @@ start_sound() {
   mkdir -p "$XDG_RUNTIME_DIR/pulse"
   pulseaudio -n --daemonize=no --exit-idle-time=-1 --use-pid-file=no \
     -L "module-native-protocol-unix socket=$XDG_RUNTIME_DIR/pulse/native" \
-    -L "module-pipe-source source_name=browser_microphone file=$XDG_RUNTIME_DIR/microphone format=s16le rate=48000 channels=1 source_properties=device.description=Browser" &
+    -L "module-pipe-source source_name=browser_microphone file=$XDG_RUNTIME_DIR/microphone format=s16le rate=48000 channels=1 source_properties=device.description=Browser" \
+    -L "module-null-sink sink_name=browser_speakers rate=48000 channels=2 sink_properties=device.description=Browser" &
   wait_for pactl set-default-source browser_microphone
+  wait_for pactl set-default-sink browser_speakers
 }
 
 # configure makes the desktop comfortable to test in, and installs yap-man.

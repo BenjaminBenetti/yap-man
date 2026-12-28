@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"slices"
 	"strconv"
 
 	"github.com/BenjaminBenetti/yap-man/internal/audio"
@@ -17,6 +18,9 @@ import (
 
 // ErrNoTool means that no supported recording tool is installed.
 var ErrNoTool = errors.New("no recording tool found: install pulseaudio-utils, pipewire-utils or alsa-utils")
+
+// ErrNoSpeakerTool means that nothing is installed that records what the computer plays.
+var ErrNoSpeakerTool = errors.New("install pulseaudio-utils or pipewire-utils")
 
 // rate is the sample rate as a command line argument.
 var rate = strconv.Itoa(audio.SampleRate)
@@ -29,7 +33,14 @@ var tools = [][]string{
 	{"arecord", "-q", "-t", "raw", "-f", "S16_LE", "-r", rate, "-c", "1", "-"},
 }
 
-// Recorder records the default microphone.
+// speakerOptions make a tool record what the computer plays, by its name. ALSA has
+// no way to do that.
+var speakerOptions = map[string][]string{
+	"parec":     {"--device=@DEFAULT_MONITOR@"},
+	"pw-record": {"-P", "{ stream.capture.sink = true }"},
+}
+
+// Recorder records the default microphone, or the default speakers.
 type Recorder struct {
 	command []string
 }
@@ -45,9 +56,23 @@ func NewRecorder(lookPath func(string) (string, error)) (*Recorder, error) {
 	return nil, ErrNoTool
 }
 
-// Record passes audio to sink as it comes in, until ctx is done. The slice is
+// NewSpeakerRecorder is NewRecorder for what the computer plays.
+func NewSpeakerRecorder(lookPath func(string) (string, error)) (*Recorder, error) {
+	for _, tool := range tools {
+		options, ok := speakerOptions[tool[0]]
+		if !ok {
+			continue
+		}
+		if path, err := lookPath(tool[0]); err == nil {
+			return &Recorder{command: slices.Concat([]string{path}, options, tool[1:])}, nil
+		}
+	}
+	return nil, ErrNoSpeakerTool
+}
+
+// Record passes audio to sink as it comes in, until ctx is done. The audio is
 // only valid during the call. Stopping through ctx is not an error.
-func (r *Recorder) Record(ctx context.Context, sink func(pcm []byte)) error {
+func (r *Recorder) Record(ctx context.Context, sink func(audio.Piece)) error {
 	cmd := exec.CommandContext(ctx, r.command[0], r.command[1:]...)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
@@ -56,7 +81,7 @@ func (r *Recorder) Record(ctx context.Context, sink func(pcm []byte)) error {
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("starting the microphone: %w", err)
 	}
-	readErr := deliver(out, sink)
+	readErr := deliver(out, func(pcm []byte) { sink(audio.Plain(pcm)) })
 	waitErr := cmd.Wait()
 	if ctx.Err() != nil {
 		return nil

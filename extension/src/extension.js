@@ -19,6 +19,7 @@ import {Typist} from './input/typist.js';
 import {VirtualKeyboard} from './input/virtualKeyboard.js';
 import {Presenter} from './present/presenter.js';
 import {Shortcuts} from './shortcuts/shortcuts.js';
+import {SoundOutput} from './sound/soundOutput.js';
 import {ControlMark} from './ui/controlMark.js';
 import {ControlSign} from './ui/controlSign.js';
 import {DraftView} from './ui/draftView.js';
@@ -40,10 +41,12 @@ export default class YapManExtension extends Extension {
         this._overlay = new Overlay();
         this._view = new DraftView(this._appText, this._overlay);
         this._indicator = new Indicator(this._settings, `${this.path}/icons/yap-man-symbolic.svg`);
+        this._soundOutput = new SoundOutput(() => this._dictation.followCancelEcho());
         this._dictation = new Dictation({
             // The agent needs no clean text, and has it sooner without.
             getWording: () => this._control.isOn ? 'as-said' : this._settings.get_string('wording'),
             getPace: () => this._settings.get_double('pace'),
+            getCancelEcho: () => this._settings.get_boolean('cancel-echo') && !this._soundOutput.isHeadphones,
             onText: (text, submit) => this._take(text, submit),
             onDraft: (id, text, isFinal) => {
                 this._control.follow(text, isFinal);
@@ -77,6 +80,7 @@ export default class YapManExtension extends Extension {
         this._shortcuts.add('edit-shortcut', () => this._toggleEdit());
         this._settings.connectObject(
             'changed::pace', () => this._dictation.followPace(),
+            'changed::cancel-echo', () => this._dictation.followCancelEcho(),
             'changed::hold-to-talk', () => this._watchSpaceBar(),
             'changed::hold-spaces', () => this._watchSpaceBar(), this);
         this._watchSpaceBar();
@@ -109,6 +113,8 @@ export default class YapManExtension extends Extension {
         this._textBox = null;
         this._flight.destroy();
         this._flight = null;
+        this._soundOutput.destroy();
+        this._soundOutput = null;
         this._dictation.destroy();
         this._dictation = null;
         this._typist.destroy();
