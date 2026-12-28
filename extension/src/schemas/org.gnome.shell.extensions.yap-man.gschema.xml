@@ -28,6 +28,10 @@
       <default>true</default>
       <summary>Take what the computer plays out of the microphone, in hands-free mode and computer control</summary>
     </key>
+    <key name="cancel-echo-hold" type="b">
+      <default>true</default>
+      <summary>Take what the computer plays out of the microphone while the space bar is held</summary>
+    </key>
     <key name="wording" type="s">
       <choices>
         <choice value="as-said"/>

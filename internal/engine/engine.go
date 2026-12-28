@@ -288,8 +288,8 @@ func (e *Engine) start(ctx context.Context, command Command) {
 	}
 	if command.Mode == HandsFree {
 		current.setPace(command.Pace)
-		current.cancelsEcho = command.CancelEcho
 	}
+	current.cancelsEcho = command.CancelEcho && command.Mode != Edit
 	e.session = current
 	e.listen(ctx, current)
 }
@@ -334,7 +334,7 @@ func (e *Engine) hear(ctx context.Context, from *session, piece audio.Piece) {
 	} else {
 		from.pcm = append(from.pcm, piece.Sound...)
 		from.talking = true
-		if from.ending.Feed(piece.Sound) || audio.Duration(from.pcm) >= longestHold {
+		if from.ending.Feed(piece.Voice) || audio.Duration(from.pcm) >= longestHold {
 			e.finishHold(from)
 			return
 		}

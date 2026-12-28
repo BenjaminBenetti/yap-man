@@ -16,10 +16,17 @@ class YapManSpaceBarGroup extends Adw.PreferencesGroup {
             title: 'Spaces before it listens',
             subtitle: 'How many spaces holding the key types first. They are taken back.',
         });
+        const echo = new Adw.SwitchRow({
+            title: 'Echo cancellation',
+            subtitle: 'Leaves out videos and music, so there is no need to pause them.',
+        });
         this.add(hold);
         this.add(spaces);
+        this.add(echo);
         settings.bind('hold-to-talk', hold, 'active', Gio.SettingsBindFlags.DEFAULT);
         settings.bind('hold-to-talk', spaces, 'sensitive', Gio.SettingsBindFlags.GET);
+        settings.bind('hold-to-talk', echo, 'sensitive', Gio.SettingsBindFlags.GET);
         settings.bind('hold-spaces', spaces, 'value', Gio.SettingsBindFlags.DEFAULT);
+        settings.bind('cancel-echo-hold', echo, 'active', Gio.SettingsBindFlags.DEFAULT);
     }
 });

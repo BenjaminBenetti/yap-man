@@ -46,7 +46,8 @@ export default class YapManExtension extends Extension {
             // The agent needs no clean text, and has it sooner without.
             getWording: handsFree => this._isForAgent(handsFree) ? 'as-said' : this._settings.get_string('wording'),
             getPace: () => this._settings.get_double('pace'),
-            getCancelEcho: () => this._settings.get_boolean('cancel-echo') && !this._soundOutput.isHeadphones,
+            getCancelEcho: handsFree => !this._soundOutput.isHeadphones &&
+                this._settings.get_boolean(handsFree ? 'cancel-echo' : 'cancel-echo-hold'),
             onText: (text, handsFree) => this._take(text, handsFree),
             onDraft: (id, text, isFinal, handsFree) => this._showDraft(id, text, isFinal, handsFree),
             onDraftEnd: id => this._view.removeDraft(id),

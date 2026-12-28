@@ -30,12 +30,12 @@ your own server, or on the computer that you talk to.
 - **Too fast or too slow for you?** The **Submit delay** in the settings is how long
   hands-free mode and computer control wait after you stop talking, from quick to
   relaxed. If what you said sounds unfinished, they always wait longer.
-- **Watching a video?** Hands-free mode and computer control leave out what the
-  computer plays, so it is not taken for you talking. You can talk over it too; the
-  louder it is, the more words that costs. **Echo cancellation** in the settings
-  turns this off. With headphones it is off by itself, as the microphone does not
-  hear the video then. It uses most of one processor core, and only while something
-  plays.
+- **Watching a video?** No need to pause it: what the computer plays is left out, and
+  not taken for you talking. The louder it is, the more words talking over it costs.
+  **Echo cancellation** in the settings turns this off, once for the space bar, and
+  once for hands-free mode and computer control. With headphones it is off by itself,
+  as the microphone does not hear the video then. It uses most of one processor core,
+  and only while something plays.
 - **Clean up**, in the same menu, says what happens to your words:
 
   | | What you get |

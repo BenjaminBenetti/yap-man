@@ -17,7 +17,7 @@ export class Dictation {
      * @param {Function} options.getPace - tells how long to wait for more after a pause in
      *     hands-free mode, where 1 is as long as usual
      * @param {Function} options.getCancelEcho - tells whether to take what the computer plays
-     *     out of the microphone in hands-free mode
+     *     out of the microphone, called with whether that is in hands-free mode
      * @param {Function} options.onText - called with a text and whether it was said in
      *     hands-free mode
      * @param {Function} options.onDraft - called with the number of something that is being
@@ -149,7 +149,7 @@ export class Dictation {
     /** Takes what the computer plays out of the microphone, or not, as getCancelEcho says now. */
     followCancelEcho() {
         if (this._handsFree)
-            this._engine.send({command: 'echo', cancelEcho: this._getCancelEcho()});
+            this._engine.send({command: 'echo', cancelEcho: this._getCancelEcho(true)});
     }
 
     /** Stops listening and drops everything that was said and has not become a text yet. */
@@ -179,7 +179,7 @@ export class Dictation {
             mode,
             style: this._getWording(mode === 'hands-free'),
             pace: this._getPace(),
-            cancelEcho: this._getCancelEcho(),
+            cancelEcho: this._getCancelEcho(mode === 'hands-free'),
         });
     }
 

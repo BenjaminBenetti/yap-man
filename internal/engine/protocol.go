@@ -54,8 +54,9 @@ type Command struct {
 	// Pace is how long to wait for more after a pause, in hands-free mode: 1 is as long
 	// as usual, which is also what leaving it out means. For start and pace.
 	Pace float64 `json:"pace,omitempty"`
-	// CancelEcho takes what the computer plays out of what the microphone hears, in
-	// hands-free mode. For start and echo.
+	// CancelEcho takes what the computer plays out of what the microphone hears, unless
+	// the mode is Edit. For start and echo; echo is only about hands-free mode, as a hold
+	// is over soon.
 	CancelEcho bool `json:"cancelEcho,omitempty"`
 	// Text is for text.
 	Text string `json:"text,omitempty"`

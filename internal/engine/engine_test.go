@@ -676,8 +676,9 @@ func TestPace(t *testing.T) {
 	}
 }
 
-// TestCancelEcho turns leaving out what the computer plays on and off: only hands-free
-// has it, and what is being said goes on when it changes.
+// TestCancelEcho turns leaving out what the computer plays on and off: an edit does not
+// have it, a hold keeps what it started with, and in hands-free mode what is being said
+// goes on when it changes.
 func TestCancelEcho(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t, &fakeServer{ended: true})
@@ -686,12 +687,11 @@ func TestCancelEcho(t *testing.T) {
 			r.commands <- Command{Command: "start", Mode: mode, CancelEcho: true}
 			r.expect(Event{Event: "state", State: Listening})
 		}
-		for _, mode := range []Mode{Hold, Edit} {
-			r.mic = microphone
+		for mode, heard := range map[Mode]*fakeMic{Hold: r.echoless, Edit: microphone} {
+			r.mic = heard
 			start(mode)
 			r.say(noise(0, time.Second))
 			r.commands <- Command{Command: "echo"}
-			r.commands <- Command{Command: "echo", CancelEcho: true}
 			r.say(noise(0, time.Second))
 			r.commands <- Command{Command: "cancel"}
 			r.expect(Event{Event: "state", State: Idle})
