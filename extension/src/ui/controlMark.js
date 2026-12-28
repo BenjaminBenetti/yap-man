@@ -48,6 +48,16 @@ class YapManControlMark extends St.Icon {
         this.ease({opacity: FAINT, duration: FADE_MS, mode: Clutter.AnimationMode.EASE_IN_OUT_QUAD});
     }
 
+    /**
+     * Goes to another monitor, if it can be seen.
+     *
+     * @param {number} monitor - which one
+     */
+    moveTo(monitor) {
+        if (this._isShown)
+            this._place(monitor);
+    }
+
     /** Fades away. */
     dismiss() {
         if (!this._isShown)
@@ -68,7 +78,7 @@ class YapManControlMark extends St.Icon {
     }
 
     /**
-     * Moves to the corner, below the top bar if that shows.
+     * Goes to the corner, below the top bar if that shows.
      *
      * @param {number} index - of the monitor
      */

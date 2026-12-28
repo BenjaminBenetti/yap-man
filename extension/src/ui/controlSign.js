@@ -7,7 +7,6 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {Frame} from './frame.js';
-import {monitorInUse} from './monitorInUse.js';
 
 // How far from the top of the monitor.
 const MARGIN = 20;
@@ -54,7 +53,7 @@ const TOOLS = {
 const BACKGROUND = {icon: 'content-loading-symbolic', label: 'Thinking'};
 
 /**
- * Shows at the top of the monitor that the computer is being controlled, what the
+ * Shows at the top of a monitor that the computer is being controlled, what the
  * agent is doing, and what it says. The logo has the colors that it has in the top bar,
  * and a slash while nobody is heard. When there is nothing else to say, that is all.
  *
@@ -102,16 +101,27 @@ class YapManControlSign extends St.BoxLayout {
         this.add_child(this._answer);
         this.add_child(this._background);
         this._look = null;
-        this._monitor = -1;
+        this._monitor = Main.layoutManager.primaryIndex;
         overlay.add(this);
         new Frame(this, overlay, TITLE);
     }
 
     /**
-     * @returns {number} the monitor that it is on, or was on last
+     * Goes to a monitor. If it can be seen, it fades in there.
+     *
+     * @param {number} monitor - which one
      */
-    get monitor() {
-        return this._monitor;
+    moveTo(monitor) {
+        const isOther = monitor !== this._monitor;
+        this._monitor = monitor;
+        // One that fades away does that where it is.
+        if (!this.visible || this._isLeaving)
+            return;
+        this._place();
+        if (!isOther)
+            return;
+        this.opacity = 0;
+        this.ease({opacity: 255, duration: FADE_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
     }
 
     /**
@@ -199,9 +209,8 @@ class YapManControlSign extends St.BoxLayout {
         this.ease({opacity: 255, duration: FADE_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
     }
 
-    /** Moves to the top of the monitor in use, in the middle. */
+    /** Goes to the top of its monitor, in the middle. */
     _place() {
-        this._monitor = monitorInUse();
         const area = Main.layoutManager.getWorkAreaForMonitor(this._monitor);
         const [, width] = this.get_preferred_width(-1);
         this.set_position(Math.round(area.x + (area.width - width) / 2), area.y + MARGIN);

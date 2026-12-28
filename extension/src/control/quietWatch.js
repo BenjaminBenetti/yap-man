@@ -8,6 +8,8 @@ const QUIET_MS = 20000;
  * control for a while.
  *
  *   touch, or full screen on or off ─► 20 seconds ─► quiet, if it is full screen
+ *
+ * Only the monitor with the sign counts.
  */
 export class QuietWatch {
     /**
@@ -32,7 +34,7 @@ export class QuietWatch {
     /** Starts watching. */
     start() {
         this.stop();
-        global.display.connectObject('in-fullscreen-changed', () => this._follow(), this);
+        global.display.connectObject('in-fullscreen-changed', () => this.follow(), this);
         this.touch();
     }
 
@@ -56,9 +58,9 @@ export class QuietWatch {
         });
     }
 
-    /** Starts the time over when a window went full screen, or back. */
-    _follow() {
-        // It may have been on another monitor.
+    /** Starts the time over when a window went full screen, or back, or the sign to another monitor. */
+    follow() {
+        // The window may have been on another monitor.
         if (this._isQuiet === this._isFullScreen())
             return;
         const wasQuiet = this._isQuiet;

@@ -3,6 +3,7 @@ import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {Agent} from '../agent/agent.js';
+import {MouseMonitor} from '../ui/mouseMonitor.js';
 import {QuietWatch} from './quietWatch.js';
 
 // How long an answer stays, for it to be read.
@@ -33,7 +34,8 @@ function countWords(text) {
  * below the rest what that one does.
  *
  * The sign makes room for a small mark while there is nothing to show: when nobody is
- * heard, and after a while without a word over a full-screen window.
+ * heard, and after a while without a word over a full-screen window. Both are on the
+ * monitor with the mouse, and go with it to another one.
  */
 export class RemoteControl {
     /**
@@ -64,8 +66,9 @@ export class RemoteControl {
         this._thinkerState = IDLE;
         this._answerTimer = 0;
         this._hasAnswer = false;
+        this._mouse = new MouseMonitor(() => this._followMouse());
         this._quiet = new QuietWatch(
-            () => Main.layoutManager.monitors[sign.monitor]?.inFullscreen ?? false, () => this._show());
+            () => Main.layoutManager.monitors[this._mouse.index]?.inFullscreen ?? false, () => this._show());
         this._agent = new Agent({
             settings,
             onAct: request => computer.perform(request),
@@ -128,10 +131,13 @@ export class RemoteControl {
             this._sign.say('');
             this._sign.setMuted(false);
             this._sign.showBackground(IDLE);
+            this._mouse.start();
+            this._sign.moveTo(this._mouse.index);
             this._sign.showState('starting');
             this._quiet.start();
         } else {
             this._quiet.stop();
+            this._mouse.stop();
             this._agent.stop();
             this._computer.stop();
             this._annotator.stop();
@@ -209,6 +215,7 @@ export class RemoteControl {
     destroy() {
         this._stopTimer();
         this._quiet.stop();
+        this._mouse.stop();
         this._isOn = false;
         this._agent.stop();
     }
@@ -284,11 +291,18 @@ export class RemoteControl {
             this._show();
     }
 
+    /** Has what is shown go to the monitor with the mouse. */
+    _followMouse() {
+        this._sign.moveTo(this._mouse.index);
+        this._mark.moveTo(this._mouse.index);
+        this._quiet.follow();
+    }
+
     /** Shows what the agent does, or if it does nothing, whether it listens. */
     _show() {
         if (this._isAside()) {
             this._sign.dismiss(true);
-            this._mark.appear(this._sign.monitor, !this._isListening);
+            this._mark.appear(this._mouse.index, !this._isListening);
             return;
         }
         this._mark.dismiss();

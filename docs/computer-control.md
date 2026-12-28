@@ -18,9 +18,10 @@ first time, that downloads the program that runs them, [Pi](https://pi.dev). The
 choose for each the model, how hard it thinks and how fast it runs, from what your
 account has.
 
-- **The YM sign at the top of the screen** is there while it is on, and says what
-  the agent is doing: listening, thinking, or using a tool. Its answers show up
-  there too, and below them what the thinking agent is doing in the background.
+- **The YM sign at the top of the screen** is there while it is on, and goes along with
+  the mouse to another monitor. It says what the agent is doing: listening, thinking,
+  or using a tool. Its answers show up there too, and below them what the thinking
+  agent is doing in the background.
 - **It sees what you see.** Pictures of all your monitors go along with
   everything you say, so "that one" is enough.
 - **It can show you things**: a page in the middle of the screen that looks like a
