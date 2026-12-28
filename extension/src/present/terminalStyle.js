@@ -1,14 +1,8 @@
 /**
  * How all pages look: like a program in a terminal. The glass is the background and draws
- * the frame. The colors are those of stylesheet.css, too.
+ * the frame. The colors are apart, see colorStyle.js.
  */
 export const TERMINAL_STYLE = `
-    :root {
-        color-scheme: dark; accent-color: #e9b949;
-        --text: #e8e4da; --dim: #aca591; --accent: #e9b949;
-        --red: #f0806c; --yellow: #e9b949; --green: #a3c983; --blue: #8dbbe0;
-        --line: #4a463b; --pane: rgba(233, 185, 73, 0.08); --on-line: #11100f;
-    }
     html {
         background: transparent; color: var(--text); overflow-wrap: break-word;
         font: 15px/1.5 "Adwaita Mono", "JetBrains Mono", "Source Code Pro", monospace;
@@ -18,18 +12,18 @@ export const TERMINAL_STYLE = `
     img, svg, canvas, video { max-width: 100%; }
     table { width: 100%; border-collapse: collapse; }
     .dim { color: var(--dim); }
-    ::selection { background: var(--accent); color: #11100f; }
+    ::selection { background: var(--accent); color: var(--on-accent); }
 
     h1, h2, h3, h4 { margin: 1.5em 0 0.7em; font-size: 1em; font-weight: 600; line-height: 1.35; }
     h1 { color: var(--accent); font-size: 1.2em; }
-    h2 { display: flex; align-items: center; gap: 9px; color: #c9c1ac; }
+    h2 { display: flex; align-items: center; gap: 9px; color: var(--heading); }
     h2::before, h2::after { height: 1px; background: var(--line); content: ""; }
     h2::before { width: 12px; } h2::after { flex: 1; }
     .card > :is(h1, h2, h3, h4):first-child {
         display: block; box-sizing: border-box; margin: 0; padding: 0 8px; border-radius: 3px;
         background: var(--on-line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
         position: absolute; top: -10px; left: 10px; max-width: calc(100% - 20px);
-        color: #c9c1ac; font-size: 14px; line-height: 19px;
+        color: var(--heading); font-size: 14px; line-height: 19px;
     }
     .card > :is(h1, h2, h3, h4):first-child::before, .card > :is(h1, h2, h3, h4):first-child::after { content: none; }
     .card > :is(h1, h2, h3, h4):first-child + * { margin-top: 0; }
@@ -62,10 +56,10 @@ export const TERMINAL_STYLE = `
     .num { text-align: right; } td.num { color: var(--accent); }
 
     code, pre { font: inherit; }
-    code { padding: 1px 5px; border-radius: 3px; background: var(--pane); color: #f0d596; }
+    code { padding: 1px 5px; border-radius: 3px; background: var(--pane); color: var(--code); }
     pre {
         padding: 13px 16px; border: 1px solid var(--line); border-radius: 4px;
-        background: rgba(0, 0, 0, 0.3); overflow-x: auto;
+        background: var(--well); overflow-x: auto;
     }
     pre code { padding: 0; background: none; color: inherit; }
     .cmd::before { color: var(--accent); content: "$ "; }
@@ -76,20 +70,20 @@ export const TERMINAL_STYLE = `
 
     progress, meter {
         appearance: none; display: block; width: 100%; max-width: calc(round(down, 100%, 10px) - 3px); height: 8px;
-        margin: 8px 0 5px; border: 0; background: #3d3a32;
+        margin: 8px 0 5px; border: 0; background: var(--track);
         mask: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 10px);
     }
-    ::-webkit-progress-bar, ::-webkit-meter-bar { height: 8px; border: 0; border-radius: 0; background: #3d3a32; }
+    ::-webkit-progress-bar, ::-webkit-meter-bar { height: 8px; border: 0; border-radius: 0; background: var(--track); }
     ::-webkit-progress-value, ::-webkit-meter-optimum-value { border-radius: 0; background: var(--accent); }
     ::-webkit-meter-suboptimum-value { background: var(--accent); }
     ::-webkit-meter-even-less-good-value { background: var(--red); }
 
     button, input, select, textarea {
         padding: 6px 13px; border: 1px solid var(--line); border-radius: 4px;
-        background: rgba(0, 0, 0, 0.3); color: inherit; font: inherit;
+        background: var(--well); color: inherit; font: inherit;
     }
     button { color: var(--accent); cursor: pointer; }
-    button:hover { border-color: var(--accent); background: var(--accent); color: #11100f; }
+    button:hover { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
     :focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 
     ::-webkit-scrollbar { width: 11px; height: 11px; }

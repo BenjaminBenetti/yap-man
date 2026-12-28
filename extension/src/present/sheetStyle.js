@@ -30,7 +30,7 @@ export const SHEET_STYLE = `
     html.full { --cross-top: ${FRAME - ABOVE}px; font-size: clamp(16px, 0.9vw, 26px); }
     .full body { height: 100vh; max-height: 100vh; margin: 0; padding: 56px 52px 44px; }
     .full::before {
-        position: fixed; inset: ${FRAME}px; border: 1px solid #645d4b; border-radius: 5px; content: "";
+        position: fixed; inset: ${FRAME}px; border: 1px solid var(--frame); border-radius: 5px; content: "";
         pointer-events: none;
     }
     body > h1:first-child {

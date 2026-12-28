@@ -22,6 +22,11 @@
   say. See [computer control](computer-control.md).
 - **Other keys?** Click a shortcut under **Shortcuts** in the settings and press the
   new ones. It says so if they are used for something else already.
+- **Other colors?** Click **Color theme** under **Look** in the settings. There are 57:
+  Gruvbox, Gruvbox Material, Gruvbox Baby, Catppuccin, Tokyo Night, Dracula, Nord,
+  Solarized, One, Rosé Pine, Everforest, Kanagawa and more. All that Yap Man shows
+  takes on the one you choose at once, and so do pages that the agent made. Where a
+  palette has a color that is hard to read, it is a little clearer here.
 - **Too fast or too slow for you?** The **Submit delay** in the settings is how long
   hands-free mode and computer control wait after you stop talking, from quick to
   relaxed. If what you said sounds unfinished, they always wait longer.

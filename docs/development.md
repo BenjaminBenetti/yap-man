@@ -8,7 +8,7 @@ Open the repo in its dev container, which has all the tools.
 | `make echo` | Builds yap-echo and downloads its models |
 | `make extension` | Puts them into `dist/yap-man-gnome-extension.zip` with the extension |
 | `make desktop` | Tries it all in a GNOME on a web page: see `testdesktop/` |
-| `make test` | Lints, then runs the tests |
+| `make test` | Lints, then runs the tests. Needs Node.js for those of the extension |
 | `make check-static` | Checks that the binaries need no system libraries |
 
 The tests with the real models of Local AI are skipped unless they can find them:

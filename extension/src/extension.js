@@ -20,6 +20,8 @@ import {VirtualKeyboard} from './input/virtualKeyboard.js';
 import {Presenter} from './present/presenter.js';
 import {Shortcuts} from './shortcuts/shortcuts.js';
 import {SoundOutput} from './sound/soundOutput.js';
+import {ShellStyle} from './theme/shellStyle.js';
+import {theme} from './theme/theme.js';
 import {ControlMark} from './ui/controlMark.js';
 import {ControlSign} from './ui/controlSign.js';
 import {DraftView} from './ui/draftView.js';
@@ -33,6 +35,8 @@ export default class YapManExtension extends Extension {
     /** Turns Yap Man on: at login, and when the screen is unlocked. */
     enable() {
         this._settings = this.getSettings();
+        theme.follow(this._settings);
+        this._style = new ShellStyle();
         this._keyboard = new VirtualKeyboard();
         this._appText = new AppText();
         this._clipboard = new Clipboard();
@@ -126,6 +130,9 @@ export default class YapManExtension extends Extension {
         this._keyboard = null;
         this._indicator.destroy();
         this._indicator = null;
+        this._style.destroy();
+        this._style = null;
+        theme.unfollow(this._settings);
         this._settings = null;
     }
 

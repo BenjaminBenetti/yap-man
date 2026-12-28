@@ -3,6 +3,8 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {shares} from '../theme/color.js';
+import {theme} from '../theme/theme.js';
 import {shortestLine} from './placement.js';
 
 // Room around it, for the shadow of the lines.
@@ -13,10 +15,10 @@ const ROUNDNESS = 4;
 // The square at the end of the line.
 const END = 8;
 
-// The line is drawn twice: dark and wide, then in its color, to be seen on anything.
+// The line is drawn twice, to be seen on anything: wide and like the notes, then in its color.
 const STROKES = [
-    {width: 5, color: [0.05, 0.05, 0.047, 0.6]},
-    {width: 2, color: [0.914, 0.725, 0.286, 1]},
+    {width: 5, name: 'background', opacity: 0.6},
+    {width: 2, name: 'accent', opacity: 1},
 ];
 
 const APPEAR_MS = 320;
@@ -27,6 +29,7 @@ export class Pointer {
     constructor() {
         this._actor = new St.DrawingArea({reactive: false, visible: false, opacity: 0});
         this._actor.connect('repaint', () => this._draw());
+        theme.connectObject('changed', () => this._actor.queue_repaint(), this._actor);
         Main.layoutManager.addTopChrome(this._actor);
     }
 
@@ -60,8 +63,8 @@ export class Pointer {
     /** Draws it. */
     _draw() {
         const context = this._actor.get_context();
-        for (const {width, color} of STROKES) {
-            context.setSourceRGBA(...color);
+        for (const {width, name, opacity} of STROKES) {
+            context.setSourceRGBA(...shares(theme.colors[name]), opacity);
             context.setLineWidth(width);
             traceRing(context, this._ring);
             context.stroke();

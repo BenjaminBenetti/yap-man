@@ -3,6 +3,7 @@ import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 
 import {ProgramProcess} from '../engine/programProcess.js';
+import {theme} from '../theme/theme.js';
 import {Panel} from './panel.js';
 
 // How long a page may take to show.
@@ -11,7 +12,7 @@ const TIMEOUT_MS = 12000;
 const LINKS = /^(https?|mailto):/i;
 
 /**
- * Pages in panels of dark glass, on top of the apps:
+ * Pages in panels of glass, on top of the apps:
  *
  *   show ─► viewer.js, in a process of its own ─► a window ─► Panel
  *
@@ -28,6 +29,7 @@ export class Panels {
         this._entries = new Map();
         this._process = new ProgramProcess(() => this._launch(), event => this._handle(event));
         global.display.connectObject('window-created', (_display, window) => this._greet(window), this);
+        theme.connectObject('changed', () => this._color(), this);
     }
 
     /**
@@ -47,7 +49,7 @@ export class Panels {
         const entry = {...options, panel: this._entries.get(id)?.panel ?? null};
         this._entries.get(id)?.settle(new Error('Something else was shown instead.'));
         this._entries.set(id, entry);
-        return this._ask(entry, {command: 'show', id, ...what});
+        return this._ask(entry, {command: 'show', id, colors: theme.colors, ...what});
     }
 
     /**
@@ -119,7 +121,14 @@ export class Panels {
     /** Stops everything. */
     destroy() {
         this.stop();
+        theme.disconnectObject(this);
         global.display.disconnectObject(this);
+    }
+
+    /** Gives all pages the colors of the theme. */
+    _color() {
+        for (const id of this._entries.keys())
+            this._process.send({command: 'color', id, colors: theme.colors});
     }
 
     /**

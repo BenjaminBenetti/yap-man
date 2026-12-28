@@ -26,8 +26,9 @@ weaker computer. Run it again to update.
 - **It tidies up**: the ums, false starts and repetition are gone. Or have it write the
   message that you meant, or leave every word as you said it.
 - **No need to pause the video.** What your computer plays is left out.
-- **You see the words as you say them**, and the other keys, the speed and the models are
-  in the settings: click the YM icon in the top bar.
+- **You see the words as you say them**, and the other keys, the speed, the models and
+  57 color themes, from Gruvbox to Nord, are in the settings: click the YM icon in the
+  top bar.
 
 Computer control is the one part that is not private: it uses your ChatGPT account, and
 what you say to it and pictures of your screen go to OpenAI. It is off until you turn it on.

@@ -2,15 +2,15 @@
  * Shows HTML pages, each in a window without a frame. Run by the extension with gjs,
  * as GNOME Shell itself cannot show a page. JSON lines, both ways:
  *
- *   {command: show, id, isNote, page, room}  ─►  {event: shown, id, width, height, isCut}
- *   {command: fit, id, room}                     {event: failed, id, message}
- *   {command: hide, id}                          {event: link, id, uri}
- *                                                {event: click, id}
- *                                                {event: close, id}
+ *   {command: show, id, isNote, page, room, colors}  ─►  {event: shown, id, width, height, isCut}
+ *   {command: fit, id, room}                             {event: failed, id, message}
+ *   {command: color, id, colors}                         {event: link, id, uri}
+ *   {command: hide, id}                                  {event: click, id}
+ *                                                        {event: close, id}
  *
  * A page is {html}, or {program, every} for a program that prints it. The room for it is {width,
  * maxHeight}, and also height for a sheet that has a size of its own, and isFull for one that is
- * all of the monitor.
+ * all of the monitor. The colors are those of the theme, see theme/colors.js.
  */
 import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio';
@@ -19,7 +19,7 @@ import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 import WebKit from 'gi://WebKit?version=6.0';
 
-import {dress, SCRIPT} from './page.js';
+import {dress, recolor, SCRIPT} from './page.js';
 import {PageProgram} from './pageProgram.js';
 
 // Pictures with file:// addresses only show in a page that is from a file itself.
@@ -75,12 +75,14 @@ class Page {
     /**
      * @param {object} page - what to show: html, or program and every
      * @param {object} room - how large it may be, see above
+     * @param {object} colors - those of the theme
      */
-    show({html, program, every}, room) {
+    show({html, program, every}, room, colors) {
         this._program?.stop();
         this._program = null;
         this._html = null;
         this._room = room;
+        this._colors = colors;
         this._isNew = true;
         if (!program) {
             this._load(html);
@@ -106,6 +108,21 @@ class Page {
         this._resize(room.width, room.height ?? this._window.default_height);
         this._run(`document.documentElement.className = ${JSON.stringify(['sheet', ...this._classes].join(' '))};
             yapMan.report();`);
+    }
+
+    /**
+     * Gives the page that is there other colors.
+     *
+     * @param {object} colors - those of the theme
+     */
+    color(colors) {
+        this._colors = colors;
+        if (this._html === null)
+            return;
+        if (this._isLoading)
+            this._load(this._html);
+        else
+            this._run(recolor(colors));
     }
 
     /** Closes the window. */
@@ -134,7 +151,7 @@ class Page {
         const before = this._window.visible ? this._window.default_height : FIRST_HEIGHT;
         this._resize(width, height ?? Math.min(before, maxHeight));
         this._html = html;
-        this._view.load_html(dress(html, this._isNote, this._classes), ADDRESS);
+        this._view.load_html(dress(html, this._isNote, this._colors, this._classes), ADDRESS);
         // The page is only laid out in a window that is there.
         this._window.set_visible(true);
     }
@@ -154,7 +171,7 @@ class Page {
             return;
         }
         this._html = html;
-        this._run(`yapMan.update(${JSON.stringify(dress(html, this._isNote))})`);
+        this._run(`yapMan.update(${JSON.stringify(dress(html, this._isNote, this._colors))})`);
     }
 
     /**
@@ -264,17 +281,20 @@ class Viewer {
     }
 
     /**
-     * @param {object} command - show, fit or hide
+     * @param {object} command - show, fit, color or hide
      */
-    carryOut({command, id, isNote, page, room}) {
+    carryOut({command, id, isNote, page, room, colors}) {
         switch (command) {
         case 'show':
             if (!this._pages.has(id))
                 this._pages.set(id, new Page(id, Boolean(isNote), this._report));
-            this._pages.get(id).show(page, room);
+            this._pages.get(id).show(page, room, colors);
             break;
         case 'fit':
             this._pages.get(id)?.fit(room);
+            break;
+        case 'color':
+            this._pages.get(id)?.color(colors);
             break;
         case 'hide':
             this._pages.get(id)?.destroy();

@@ -1,17 +1,12 @@
 /*
- * Everything looks like a program in a terminal: nearly black, amber, thin frames with the
- * title on the line. The glass draws the frames of what is on it, see glass/pane.js. The
- * colors are those of present/terminalStyle.js, too.
+ * Everything looks like a program in a terminal: thin frames with the title on the line. The
+ * glass draws the frames of what is on it, see glass/pane.js. The colors are those of the
+ * theme, see theme/shellStyle.js.
  */
-.yap-man-listening { color: #f0806c; }
-.yap-man-working { color: #e9b949; }
-.yap-man-muted { color: #aca591; }
 .yap-man-title {
     padding: 0 8px;
     height: 20px;
     border-radius: 3px;
-    background-color: #11100f;
-    color: #e9b949;
     font-family: "Adwaita Mono", monospace;
     font-size: 14px;
     font-weight: 600;
@@ -20,11 +15,9 @@
     min-width: 116px;
     max-width: 860px;
     padding: 17px 20px 14px;
-    color: #e8e4da;
     font-family: "Adwaita Mono", monospace;
     font-size: 16px;
 }
-.yap-man-hint { color: #aca591; }
 .yap-man-sign {
     width: 0.7em;
     height: 1.3em;
@@ -36,65 +29,24 @@
     min-width: 150px;
     max-width: 660px;
     padding: 17px 20px 13px;
-    color: #e8e4da;
     font-family: "Adwaita Mono", monospace;
     font-size: 15px;
 }
 .yap-man-control-row { spacing: 11px; }
-.yap-man-control-tool { color: #aca591; }
 .yap-man-control-answer { padding: 9px 0 2px; }
-.yap-man-control-error { color: #f0806c; }
-.yap-man-control-background {
-    margin-top: 9px;
-    padding-top: 9px;
-    border-top: 1px solid #4a463b;
-    spacing: 8px;
-    font-size: 14px;
-    color: #aca591;
-}
-.yap-man-control-mark {
-    padding: 4px 7px;
-    border: 1px solid #645d4b;
-    border-radius: 4px;
-    background-color: rgba(13, 13, 12, 0.92);
-}
-.yap-man-control-mark.yap-man-muted { color: #e8e4da; }
-.yap-man-flying {
-    padding: 0 4px;
-    border-radius: 3px;
-    background-color: #11100f;
-    color: #e9b949;
-    font-family: "Adwaita Mono", monospace;
-}
-.yap-man-ripple {
-    border: 2px solid #e9b949;
-    border-radius: 6px;
-    background-color: rgba(233, 185, 73, 0.2);
-}
+.yap-man-control-background { margin-top: 9px; padding-top: 9px; spacing: 8px; font-size: 14px; }
+.yap-man-control-mark { padding: 4px 7px; border-radius: 4px; }
+.yap-man-flying { padding: 0 4px; border-radius: 3px; font-family: "Adwaita Mono", monospace; }
+.yap-man-ripple { border-radius: 6px; }
 
 /* The menu in the top bar. */
 .popup-menu-content.yap-man-menu {
-    border: 1px solid #645d4b;
     border-radius: 5px;
-    background-color: #161513;
-    color: #e8e4da;
     font-family: "Adwaita Mono", monospace;
     font-size: 14px;
 }
-.yap-man-menu .popup-menu-item { border-radius: 3px; color: #e8e4da; }
-.yap-man-menu .popup-menu-item:hover, .yap-man-menu .popup-menu-item:selected {
-    background-color: rgba(233, 185, 73, 0.12);
-    color: #e9b949;
-}
-.yap-man-menu .popup-separator-menu-item-separator { background-color: #4a463b; }
-.yap-man-menu .toggle-switch { border-radius: 4px; background-color: #3d3a32; }
-.yap-man-menu .toggle-switch .handle { border-radius: 2px; background-color: #aca591; box-shadow: none; }
-.yap-man-menu .toggle-switch:checked { background-color: #e9b949; color: #11100f; }
-.yap-man-menu .toggle-switch:checked .handle { background-color: #11100f; }
-.yap-man-choice { padding: 2px; border: 1px solid #4a463b; border-radius: 4px; }
-.yap-man-choice-button { padding: 2px 9px; border-radius: 2px; color: #aca591; }
-.yap-man-choice-button:hover, .yap-man-choice-button:focus {
-    background-color: rgba(233, 185, 73, 0.12);
-    color: #e9b949;
-}
-.yap-man-choice-button:checked { background-color: #e9b949; color: #11100f; }
+.yap-man-menu .popup-menu-item { border-radius: 3px; }
+.yap-man-menu .toggle-switch { border-radius: 4px; }
+.yap-man-menu .toggle-switch .handle { border-radius: 2px; box-shadow: none; }
+.yap-man-choice { padding: 2px; border-radius: 4px; }
+.yap-man-choice-button { padding: 2px 9px; border-radius: 2px; }

@@ -7,6 +7,7 @@ import {Connection} from './settings/connection.js';
 import {ControlGroup} from './settings/controlGroup.js';
 import {ListeningGroup} from './settings/listeningGroup.js';
 import {LocalGroup} from './settings/localGroup.js';
+import {LookGroup} from './settings/lookGroup.js';
 import {ServerGroup} from './settings/serverGroup.js';
 import {ShortcutGroup} from './settings/shortcutGroup.js';
 import {SpaceBarGroup} from './settings/spaceBarGroup.js';
@@ -27,6 +28,7 @@ export default class YapManPreferences extends ExtensionPreferences {
             GObject.BindingFlags.SYNC_CREATE | GObject.BindingFlags.INVERT_BOOLEAN);
         page.add(local);
         page.add(server);
+        page.add(new LookGroup(this.getSettings()));
         page.add(new ShortcutGroup(this.getSettings()));
         page.add(new SpaceBarGroup(this.getSettings()));
         page.add(new ListeningGroup(this.getSettings()));

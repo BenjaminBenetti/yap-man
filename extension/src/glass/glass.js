@@ -2,6 +2,7 @@ import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
 import Shell from 'gi://Shell';
 
+import {theme} from '../theme/theme.js';
 import {stagePictures} from '../ui/stagePicture.js';
 import {Pane} from './pane.js';
 
@@ -14,7 +15,8 @@ const RADIUS = 5;
 const BLUR = 26;
 
 /**
- * A pane of dark glass with a frame. It shows a little of what is behind it, blurred.
+ * A pane of glass with a frame, in the colors of the theme. It shows a little of what is behind
+ * it, blurred.
  * GNOME can only blur a rectangle, so this draws what is behind once more, blurs that,
  * and cuts the pane out of it:
  *
@@ -39,6 +41,8 @@ class YapManGlass extends Clutter.Actor {
         stagePictures.connectObject('taken', () => this._blurred.queue_redraw(), this);
         this._pane = new Pane(margin);
         this.add_effect(this._pane);
+        theme.connectObject('changed', () => this._pane.setColors(theme.colors), this);
+        this._pane.setColors(theme.colors);
         this.connect('resource-scale-changed', () => this.queue_relayout());
         // When only the parent moves, this may not be allocated again.
         this.connect('parent-set', (_, before) => {

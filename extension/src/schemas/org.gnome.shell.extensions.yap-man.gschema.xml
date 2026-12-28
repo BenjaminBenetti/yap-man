@@ -42,6 +42,11 @@
       <summary>How close the text stays to what was said</summary>
       <description>As said, without filler words, or only what was meant</description>
     </key>
+    <key name="color-theme" type="s">
+      <default>'amber'</default>
+      <summary>The colors of all that Yap Man shows</summary>
+      <description>The ID of a theme, see theme/palettes.js</description>
+    </key>
     <key name="control-shortcut" type="as">
       <default>['&lt;Shift&gt;&lt;Super&gt;space']</default>
       <summary>Turns computer control on and off</summary>
