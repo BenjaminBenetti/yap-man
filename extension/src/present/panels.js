@@ -12,7 +12,7 @@ const TIMEOUT_MS = 12000;
 const LINKS = /^(https?|mailto):/i;
 
 /**
- * Pages in panels of glass, on top of the apps:
+ * Pages in panels, on top of the apps:
  *
  *   show ─► viewer.js, in a process of its own ─► a window ─► Panel
  *

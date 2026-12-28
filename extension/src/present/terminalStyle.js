@@ -1,6 +1,6 @@
 /**
- * How all pages look: like a program in a terminal. The glass is the background and draws
- * the frame. The colors are apart, see colorStyle.js.
+ * How all pages look: like a program in a terminal. The plate is the background and
+ * draws the frame. The colors are apart, see colorStyle.js.
  */
 export const TERMINAL_STYLE = `
     html {

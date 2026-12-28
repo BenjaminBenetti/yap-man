@@ -1,6 +1,6 @@
 # Pages
 
-A page is HTML that is shown to the person in a panel on their screen. It looks like a program in a terminal: glass, a terminal font, one accent color, and boxes of thin lines with their titles on the line. The person chooses the color theme, dark or light, and can change it while the page is there.
+A page is HTML that is shown to the person in a panel on their screen. It looks like a program in a terminal: a plain background, a terminal font, one accent color, and boxes of thin lines with their titles on the line. The person chooses the color theme, dark or light, and can change it while the page is there.
 
 - It is a whole page or only what goes in its body. Scripts, styles, animations and libraries from a CDN work.
 - Begin with a short h1: it goes on the frame, as the title. The title of a box is an h3 that comes first in it. Write titles, the h1 too, and the heads of tables in lower case, except for names.

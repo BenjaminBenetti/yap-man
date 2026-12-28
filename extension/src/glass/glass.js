@@ -16,7 +16,7 @@ const BLUR = 26;
 
 /**
  * A pane of glass with a frame, in the colors of the theme. It shows a little of what is behind
- * it, blurred.
+ * it, blurred. It is for our signs; pages are on a Plate, which is always the same.
  * GNOME can only blur a rectangle, so this draws what is behind once more, blurs that,
  * and cuts the pane out of it:
  *
@@ -26,11 +26,9 @@ export const Glass = GObject.registerClass(
 class YapManGlass extends Clutter.Actor {
     /**
      * @param {Clutter.Actor} backdrop - draws the whole stage, or as much of it as is behind
-     * @param {number} [margin] - room around it for its shadow
      */
-    _init(backdrop, margin = MARGIN) {
+    _init(backdrop) {
         super._init({reactive: false, clip_to_allocation: true});
-        this._margin = margin;
         this._backdrop = backdrop;
         this._blurred = new Clutter.Actor({clip_to_allocation: true});
         this._blurred.add_child(backdrop);
@@ -39,7 +37,7 @@ class YapManGlass extends Clutter.Actor {
         }));
         this.add_child(this._blurred);
         stagePictures.connectObject('taken', () => this._blurred.queue_redraw(), this);
-        this._pane = new Pane(margin);
+        this._pane = new Pane(MARGIN);
         this.add_effect(this._pane);
         theme.connectObject('changed', () => this._pane.setColors(theme.colors), this);
         this._pane.setColors(theme.colors);
@@ -63,23 +61,11 @@ class YapManGlass extends Clutter.Actor {
     follow(actor, layer) {
         layer.insert_child_below(this, actor);
         const {X, Y, WIDTH, HEIGHT} = Clutter.BindCoordinate;
-        const margin = this._margin;
-        for (const [coordinate, offset] of [[X, -margin], [Y, -margin], [WIDTH, 2 * margin], [HEIGHT, 2 * margin]])
+        for (const [coordinate, offset] of [[X, -MARGIN], [Y, -MARGIN], [WIDTH, 2 * MARGIN], [HEIGHT, 2 * MARGIN]])
             this.add_constraint(new Clutter.BindConstraint({source: actor, coordinate, offset}));
         for (const property of ['visible', 'opacity'])
             actor.bind_property(property, this, property, GObject.BindingFlags.SYNC_CREATE);
         actor.connect('destroy', () => this.destroy());
-    }
-
-    /**
-     * Fills a place inside its parent.
-     *
-     * @param {object} place - where the pane goes: x, y, width, height
-     */
-    fill({x, y, width, height}) {
-        const margin = this._margin;
-        this.set_position(x - margin, y - margin);
-        this.set_size(width + 2 * margin, height + 2 * margin);
     }
 
     /**
@@ -89,7 +75,7 @@ class YapManGlass extends Clutter.Actor {
         this.set_allocation(box);
         const [width, height] = box.get_size();
         this._blurred.allocate(new Clutter.ActorBox({x1: 0, y1: 0, x2: width, y2: height}));
-        const radius = Math.min(RADIUS, height / 2 - this._margin, width / 2 - this._margin);
+        const radius = Math.min(RADIUS, height / 2 - MARGIN, width / 2 - MARGIN);
         this._pane.setShape(width, height, radius, this.get_resource_scale());
         this._alignBackdrop();
     }

@@ -4,10 +4,6 @@ import Shell from 'gi://Shell';
 
 import {shares} from '../theme/color.js';
 
-// How dark the line around the frame is. Around a light pane, it would be a second frame.
-const RIM = 0.8;
-const LIGHT_RIM = 0.2;
-
 // All sizes are in pixels of the stage. A monitor with a scale has smaller ones: glass_pixel.
 const DECLARATIONS = `
 uniform sampler2D glass_behind;
@@ -80,10 +76,10 @@ class YapManPane extends Shell.GLSLEffect {
     /**
      * @param {object} colors - those of the theme
      */
-    setColors({background, frame, isDark}) {
+    setColors({background, frame, rim}) {
         this._set('glass_color', ...shares(background));
         this._set('glass_line', ...shares(frame));
-        this._set('glass_rim', isDark ? RIM : LIGHT_RIM);
+        this._set('glass_rim', rim);
         this.queue_repaint();
     }
 

@@ -30,6 +30,10 @@ function styleOf(colors) {
 .yap-man-control-mark.yap-man-muted { color: ${colors.text}; }
 .yap-man-ripple { border: 2px solid ${colors.accent}; background-color: ${fade(colors.accent, 0.2)}; }
 
+.yap-man-plate-rim { background-color: rgba(0, 0, 0, ${colors.rim}); }
+.yap-man-plate { border: 1px solid ${colors.frame}; background-color: ${colors.background}; }
+.yap-man-plate-full { background-color: ${colors.background}; }
+
 .popup-menu-content.yap-man-menu {
     border: 1px solid ${colors.frame};
     background-color: ${colors.raised};

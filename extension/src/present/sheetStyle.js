@@ -1,11 +1,11 @@
-/** How much of a sheet is above its glass: the upper half of the title. */
+/** How much of a sheet is above its plate: the upper half of the title. */
 export const ABOVE = 10;
 
 // How far the frame of one that is all of the monitor is from the edge.
 const FRAME = 14;
 
 /**
- * Sheets look like a program in a terminal. The glass draws the frame around the page,
+ * Sheets look like a program in a terminal. The plate draws the frame around the page,
  * and titles are on the lines of what they are the title of:
  *
  *   ┌─ disk space ────────────┐
@@ -27,7 +27,7 @@ export const SHEET_STYLE = `
     }
     .fills body { height: calc(100vh - ${ABOVE}px); }
     .fills body:has(> .rest) { display: flex; flex-direction: column; } .rest { flex: 1; min-height: 0; }
-    html.full { --cross-top: ${FRAME - ABOVE}px; font-size: clamp(16px, 0.9vw, 26px); }
+    html.full { --cross-top: ${FRAME - ABOVE}px; --note-bottom: ${FRAME + 3}px; font-size: clamp(16px, 0.9vw, 26px); }
     .full body { height: 100vh; max-height: 100vh; margin: 0; padding: 56px 52px 44px; }
     .full::before {
         position: fixed; inset: ${FRAME}px; border: 1px solid var(--frame); border-radius: 5px; content: "";

@@ -13,7 +13,7 @@ export function colorStyle(colors) {
         color-scheme: ${colors.isDark ? 'dark' : 'light'}; accent-color: ${colors.accent};
         --text: ${colors.text}; --dim: ${colors.dim}; --accent: ${colors.accent};
         --red: ${colors.red}; --yellow: ${colors.yellow}; --green: ${colors.green}; --blue: ${colors.blue};
-        --line: ${colors.line}; --pane: ${fade(colors.accent, 0.08)}; --on-line: ${colors.title};
+        --line: ${colors.line}; --pane: ${fade(colors.accent, 0.08)}; --on-line: ${colors.background};
         --frame: ${colors.frame}; --track: ${colors.track}; --well: ${colors.well};
         --heading: ${colors.heading}; --code: ${colors.code}; --on-accent: ${colors.onAccent};
     }

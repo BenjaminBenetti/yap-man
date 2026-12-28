@@ -39,6 +39,10 @@
 .yap-man-flying { padding: 0 4px; border-radius: 3px; font-family: "Adwaita Mono", monospace; }
 .yap-man-ripple { border-radius: 6px; }
 
+/* What pages are on. The corners of a page are as round; see present/viewer.js. */
+.yap-man-plate-rim { border-radius: 6px; box-shadow: 0 10px 36px rgba(0, 0, 0, 0.4); }
+.yap-man-plate { border-radius: 5px; }
+
 /* The menu in the top bar. */
 .popup-menu-content.yap-man-menu {
     border-radius: 5px;

@@ -31,10 +31,10 @@ const FIRST_HEIGHT = 420;
 
 const HAS_SCRIPT = /<script\b/i;
 
-// For what is no longer up to date.
-const STALE_OPACITY = 0.45;
+// How often in a row a program may fail before its page counts as out of date.
+const FAILURES = 2;
 
-// The corners are as round as those of the glass; see glass.js.
+// The corners are as round as those of the plate; see stylesheet.css.
 const WINDOW_STYLE = `
     window, .page { background: transparent; box-shadow: none; }
     .page { border-radius: 5px; }
@@ -80,6 +80,7 @@ class Page {
     show({html, program, every}, room, colors) {
         this._program?.stop();
         this._program = null;
+        this._failures = 0;
         this._html = null;
         this._room = room;
         this._colors = colors;
@@ -162,7 +163,9 @@ class Page {
      * @param {string} html - the page
      */
     _refresh(html) {
-        this._setStale(false);
+        if (this._failures >= FAILURES)
+            this._run('yapMan.setOld(false)');
+        this._failures = 0;
         if (html === this._html)
             return;
         // Scripts only run in a page that is loaded.
@@ -175,22 +178,15 @@ class Page {
     }
 
     /**
-     * Has the page look like what it is: no longer up to date.
+     * Has the page say that it is out of date, if that goes on.
      *
      * @param {string} message - why there is no other
      */
     _doubt(message) {
         if (this._html === null)
             this._report({event: 'failed', message});
-        else
-            this._setStale(true);
-    }
-
-    /**
-     * @param {boolean} isStale - whether what it shows is old
-     */
-    _setStale(isStale) {
-        this._view.opacity = isStale ? STALE_OPACITY : 1;
+        else if (++this._failures === FAILURES)
+            this._run('yapMan.setOld(true)');
     }
 
     /**

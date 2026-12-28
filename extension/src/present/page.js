@@ -11,8 +11,11 @@ const ENDS = `
     :is(body, .card) > :first-child { margin-top: 0; } :is(body, .card) > :last-child { margin-bottom: 0; }
 `;
 
-/** Shows the cross that closes a sheet, while the mouse is on it. The style of the page does not reach it. */
-const CROSS_STYLE = `
+/**
+ * Shows the cross that closes a sheet, while the mouse is on it, and a small note if the sheet is
+ * out of date. The style of the page does not reach them.
+ */
+const EXTRAS_STYLE = `
     button {
         position: fixed; z-index: 2147483647; top: var(--cross-top, 0); right: 14px;
         width: 26px; height: ${2 * ABOVE + 1}px; padding: 0;
@@ -20,12 +23,19 @@ const CROSS_STYLE = `
         font: 17px/1 "Adwaita Mono", monospace; cursor: pointer; opacity: 0; transition: opacity 120ms;
     }
     :host(.is-near) button { opacity: 1; } button:hover { background: var(--accent); color: var(--on-accent); }
+    span {
+        position: fixed; z-index: 2147483647; bottom: var(--note-bottom, 3px); right: 14px; padding: 0 8px;
+        background: var(--on-line); color: var(--dim); font: 12px/18px "Adwaita Mono", monospace;
+        pointer-events: none; visibility: hidden;
+    }
+    :host(.is-old) span { visibility: visible; }
 `;
 
 /**
  * Tells the viewer how large the page is, now and whenever that changes, where a click was for
- * nothing in it, and when it has to close. The viewer calls yapMan.report to be told again, and
- * yapMan.update to put another page in place of this one without a flash.
+ * nothing in it, and when it has to close. The viewer calls yapMan.report to be told again,
+ * yapMan.update to put another page in place of this one without a flash, and yapMan.setOld to
+ * say that it is out of date. That changes nothing else: a page that goes dim now and then flickers.
  */
 export const SCRIPT = `(() => {
     const {documentElement: page, body} = document;
@@ -46,7 +56,9 @@ export const SCRIPT = `(() => {
         if (!event.defaultPrevented && !isForPage)
             send({isClick: true});
     });
+    const extras = document.createElement('div');
     window.yapMan = {
+        setOld: isOld => extras.classList.toggle('is-old', isOld),
         report: () => requestAnimationFrame(() => requestAnimationFrame(report)),
         update: html => {
             const next = new DOMParser().parseFromString(html, 'text/html');
@@ -58,15 +70,14 @@ export const SCRIPT = `(() => {
     };
     if (!page.classList.contains('sheet'))
         return;
-    const cross = document.createElement('div');
-    cross.attachShadow({mode: 'closed'}).innerHTML = ${JSON.stringify(
-        `<style>${CROSS_STYLE}</style><button title="Close">×</button>`)};
-    cross.addEventListener('click', event => {
+    extras.attachShadow({mode: 'closed'}).innerHTML = ${JSON.stringify(
+        `<style>${EXTRAS_STYLE}</style><button title="Close">×</button><span>out of date</span>`)};
+    extras.addEventListener('click', event => {
         event.stopPropagation();
         send({isClose: true});
     });
-    page.append(cross);
-    const show = isNear => cross.classList.toggle('is-near', isNear);
+    page.append(extras);
+    const show = isNear => extras.classList.toggle('is-near', isNear);
     // A page that is new hears of a mouse that is not there, but not that it moves.
     let place = null;
     page.addEventListener('mousemove', ({screenX, screenY}) => {

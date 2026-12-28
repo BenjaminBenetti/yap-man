@@ -11,7 +11,7 @@ import {ABOVE} from './sheetStyle.js';
 const ID = 'yap-man-sheet';
 
 // The title of the page is on the frame, half above it.
-const LOOK = {margin: 64, above: ABOVE};
+const LOOK = {above: ABOVE};
 
 // What a sheet is called that got no name.
 const UNNAMED = 'page';

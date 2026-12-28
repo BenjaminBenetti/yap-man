@@ -1,30 +1,25 @@
 import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 
-import {BehindWindow} from '../glass/backdrop.js';
-import {Glass} from '../glass/glass.js';
+import {Plate} from './plate.js';
 
 const APPEAR_MS = 240;
 const SMALLER = 0.95;
 
 const GLIDE_MS = 260;
 
-// How far the glass of one that is all of the monitor reaches beyond it: its frame is not to be seen.
-const BEYOND = 12;
-
-/** A window of the viewer, as a pane of glass on top of everything. It is hidden at first. */
+/** A window of the viewer, on a plate on top of everything. It is hidden at first. */
 export class Panel {
     /**
      * @param {Meta.Window} window - the window
      * @param {object} look - how it looks
-     * @param {number} [look.above] - how much of the page is above the glass
-     * @param {number} [look.margin] - room around the glass for its shadow, see Glass
+     * @param {number} [look.above] - how much of the page is above the plate
      * @param {object} report - what to call
      * @param {Function} report.getPlace - returns where to put it, {x, y}; with isFull if it is
      *     all of the monitor there, also of the top bar
      * @param {Function} [report.onResize] - called with its width and height when they change
      */
-    constructor(window, {above = 0, margin}, {getPlace, onResize}) {
+    constructor(window, {above = 0}, {getPlace, onResize}) {
         this._window = window;
         this._above = above;
         this._getPlace = getPlace;
@@ -42,8 +37,8 @@ export class Panel {
         }, this);
         this._actor.set({opacity: 0});
         this._actor.set_pivot_point(0.5, 0.5);
-        this._glass = new Glass(new BehindWindow(this._actor), margin);
-        this._actor.insert_child_at_index(this._glass, 0);
+        this._plate = new Plate();
+        this._actor.insert_child_at_index(this._plate, 0);
         window.connectObject('size-changed', () => {
             onResize?.(this.area);
             this.place();
@@ -74,11 +69,11 @@ export class Panel {
             this._window.make_fullscreen();
         const frame = this._window.get_frame_rect();
         const buffer = this._window.get_buffer_rect();
-        const [above, beyond] = isFull ? [0, BEYOND] : [this._above, 0];
-        this._glass.fill({
-            x: frame.x - buffer.x - beyond, y: frame.y - buffer.y + above - beyond,
-            width: frame.width + 2 * beyond, height: frame.height - above + 2 * beyond,
-        });
+        const above = isFull ? 0 : this._above;
+        this._plate.fill({
+            x: frame.x - buffer.x, y: frame.y - buffer.y + above,
+            width: frame.width, height: frame.height - above,
+        }, isFull);
         this._glide(before.x - frame.x, before.y - frame.y);
     }
 
@@ -130,7 +125,7 @@ export class Panel {
     destroy() {
         this._window.disconnectObject(this);
         this._actor.disconnectObject(this);
-        this._glass.destroy();
+        this._plate.destroy();
         this._actor.opacity = 0;
     }
 }
