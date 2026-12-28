@@ -40,6 +40,7 @@ export class Panels {
      * @param {object} options - what to do with it
      * @param {Function} options.getPlace - returns where to put it, see Panel
      * @param {Function} [options.onResize] - called with its width and height when they change
+     * @param {Function} [options.onDrop] - called when someone dragged it, see Panel
      * @param {boolean} [options.isLasting] - whether it is still there after a click on a link in it
      * @param {Function} [options.onClick] - called for a click on nothing in particular
      * @param {Function} options.onClose - called when it is gone and hide was not called
@@ -173,6 +174,7 @@ export class Panels {
         entry.panel = new Panel(window, this._look, {
             getPlace: () => this._entries.get(id)?.getPlace() ?? {x: 0, y: 0},
             onResize: size => this._entries.get(id)?.onResize?.(size),
+            onDrop: spot => this._entries.get(id)?.onDrop?.(spot),
         });
         window.connectObject('unmanaging', () => {
             if (this.get(id)?.isOf(window))

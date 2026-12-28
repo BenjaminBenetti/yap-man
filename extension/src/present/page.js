@@ -1,7 +1,10 @@
 import {colorStyle} from './colorStyle.js';
 import {NOTE_STYLE} from './noteStyle.js';
-import {ABOVE, SHEET_STYLE} from './sheetStyle.js';
+import {ABOVE, SHEET_STYLE, TITLE} from './sheetStyle.js';
 import {TERMINAL_STYLE} from './terminalStyle.js';
+
+// What a click is for, if it is on one of them.
+const CONTROLS = 'a, button, input, select, textarea, label, summary, [onclick]';
 
 // The style with the colors, which can change while the page is there.
 const COLORS_ID = 'yap-man-colors';
@@ -33,7 +36,7 @@ const EXTRAS_STYLE = `
 
 /**
  * Tells the viewer how large the page is, now and whenever that changes, where a click was for
- * nothing in it, and when it has to close. The viewer calls yapMan.report to be told again,
+ * nothing in it, when it has to close, and when someone drags it. The viewer calls yapMan.report to be told again,
  * yapMan.update to put another page in place of this one without a flash, and yapMan.setOld to
  * say that it is out of date. That changes nothing else: a page that goes dim now and then flickers.
  */
@@ -52,8 +55,7 @@ export const SCRIPT = `(() => {
     watch();
     report();
     document.addEventListener('click', event => {
-        const isForPage = event.target.closest('a, button, input, select, textarea, label, summary, [onclick]');
-        if (!event.defaultPrevented && !isForPage)
+        if (!event.defaultPrevented && !event.target.closest('${CONTROLS}'))
             send({isClick: true});
     });
     const extras = document.createElement('div');
@@ -77,6 +79,14 @@ export const SCRIPT = `(() => {
         send({isClose: true});
     });
     page.append(extras);
+    document.addEventListener('mousedown', event => {
+        const isHandle = event.target.closest('${TITLE}') && !event.target.closest('${CONTROLS}');
+        if (event.button !== 0 || !isHandle || page.classList.contains('full'))
+            return;
+        // Or else it would mark the text.
+        event.preventDefault();
+        send({isDrag: true});
+    });
     const show = isNear => extras.classList.toggle('is-near', isNear);
     // A page that is new hears of a mouse that is not there, but not that it moves.
     let place = null;

@@ -31,8 +31,8 @@ account has.
   corner", "put those two side by side", "show me the build at the bottom until it is
   done", "make that full screen". Panels can be anywhere, of any size, on any monitor.
   Those that are there to stay do so while you work, also after you turn computer
-  control off, and can keep themselves up to date. Point at one for the cross that
-  closes it.
+  control off, and can keep themselves up to date. Drag one by its title to put it
+  somewhere else, and point at it for the cross that closes it.
 - **It can point at things**: small notes beside what they are about, to explain
   an app or teach you a game. They stay until it changes them or you click them.
 - **Go on talking while it works**, and it takes that into account. Say "stop",

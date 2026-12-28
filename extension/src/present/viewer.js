@@ -205,13 +205,21 @@ class Page {
             WebKit.UserContentInjectedFrames.TOP_FRAME, WebKit.UserScriptInjectionTime.END, null, null));
         content.register_script_message_handler('page', null);
         content.connect('script-message-received::page', (_content, value) => {
-            const {isClick, isClose, width, height} = JSON.parse(value.to_string());
-            if (isClick || isClose)
+            const {isClick, isClose, isDrag, width, height} = JSON.parse(value.to_string());
+            if (isDrag)
+                this._drag();
+            else if (isClick || isClose)
                 this._report({event: isClose ? 'close' : 'click'});
             else
                 this._fit(width, height);
         });
         return content;
+    }
+
+    /** Has the window go along with the mouse until the button is up. GNOME does that. */
+    _drag() {
+        const pointer = this._window.get_display().get_default_seat().get_pointer();
+        this._window.get_surface().begin_move(pointer, Gdk.BUTTON_PRIMARY, 0, 0, Gdk.CURRENT_TIME);
     }
 
     /**

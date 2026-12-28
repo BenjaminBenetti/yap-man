@@ -1,6 +1,9 @@
 /** How much of a sheet is above its plate: the upper half of the title. */
 export const ABOVE = 10;
 
+/** The title of a sheet, which is on its frame. People drag the sheet by it. */
+export const TITLE = 'body > h1:first-child';
+
 // How far the frame of one that is all of the monitor is from the edge.
 const FRAME = 14;
 
@@ -33,12 +36,12 @@ export const SHEET_STYLE = `
         position: fixed; inset: ${FRAME}px; border: 1px solid var(--frame); border-radius: 5px; content: "";
         pointer-events: none;
     }
-    body > h1:first-child {
+    ${TITLE} {
         display: block; box-sizing: border-box; margin: 0; padding: 0 8px; border-radius: 3px;
         background: var(--on-line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
         position: fixed; z-index: 1; top: 0; left: 20px; max-width: calc(100% - 40px);
-        font-size: 16px; line-height: ${2 * ABOVE + 1}px;
+        font-size: 16px; line-height: ${2 * ABOVE + 1}px; cursor: default;
     }
-    .full body > h1:first-child { top: ${FRAME - ABOVE}px; left: 40px; max-width: calc(100% - 80px); }
-    body > h1:first-child + * { margin-top: 0; } body > h1:first-child + :is(.card, .grid) { margin-top: 9px; }
+    .full ${TITLE} { top: ${FRAME - ABOVE}px; left: 40px; max-width: calc(100% - 80px); }
+    ${TITLE} + * { margin-top: 0; } ${TITLE} + :is(.card, .grid) { margin-top: 9px; }
 `;

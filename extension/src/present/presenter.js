@@ -25,7 +25,8 @@ const MOST_SHEETS = 12;
  *   present ─► load all of them ─► arrange each monitor ─► let people see them
  *
  * A sheet either stays until someone closes it, or it goes with the next click beside it,
- * with Escape, or when another one of that kind is shown.
+ * with Escape, or when another one of that kind is shown. People can drag it by its title. Then
+ * it stays where they left it until the agent is asked for another place.
  */
 export class Presenter {
     /**
@@ -126,9 +127,11 @@ export class Presenter {
         if (asked.monitor && !Main.layoutManager.monitors[asked.monitor - 1])
             throw new Error(`There is no monitor ${asked.monitor}.`);
         const given = Object.fromEntries(Object.entries(asked).filter(([, value]) => value !== undefined));
+        const isMoved = given.place || given.area || given.monitor;
         return {
             place: CENTER, monitor: monitorInUse() + 1, stay: false,
-            ...before, seconds: undefined, area: given.place ? undefined : before?.area, ...given,
+            ...before, seconds: undefined, area: given.place ? undefined : before?.area,
+            dropped: isMoved ? undefined : before?.dropped, ...given,
             name, id: before?.id ?? `${ID}-${++this._count}`, size: before?.size ?? null, timer: 0,
             page: html || program ? {html, program, every} : null,
         };
@@ -154,6 +157,7 @@ export class Presenter {
             sheet.size = await (page ? this._panels.show(id, {page, room}, {
                 getPlace: () => this._sheets.get(name)?.spot ?? {x: 0, y: 0},
                 onResize: size => this._resize(name, size),
+                onDrop: spot => this._drop(name, spot),
                 isLasting: sheet.stay,
                 onClose: () => this._close(name),
             }) : this._panels.fit(id, room));
@@ -179,6 +183,25 @@ export class Presenter {
             return;
         sheet.size = {...sheet.size, width, height};
         this._arrange();
+    }
+
+    /**
+     * Has a sheet stay where someone dragged it.
+     *
+     * @param {string} name - the sheet
+     * @param {object} where - its monitor, from 0, and where it is on the stage: x and y
+     */
+    _drop(name, {x, y, monitor}) {
+        const sheet = this._sheets.get(name);
+        const corner = Main.layoutManager.monitors[monitor];
+        if (!sheet?.spot || sheet.spot.isFull || !corner || sheet.spot.x === x && sheet.spot.y === y)
+            return;
+        const isOther = monitor !== this._monitorOf(sheet);
+        sheet.dropped = {x: x - corner.x, y: y - corner.y};
+        sheet.monitor = monitor + 1;
+        this._arrange();
+        if (isOther)
+            this._refit([sheet]);
     }
 
     /**
@@ -211,9 +234,13 @@ export class Presenter {
         });
     }
 
-    /** Gives all sheets the size for the monitors that there are now. */
-    async _refit() {
-        await Promise.all(this._all().filter(({size, isLoading}) => size && !isLoading).map(async sheet => {
+    /**
+     * Gives sheets the size for the monitors that there are now.
+     *
+     * @param {object[]} [sheets] - which ones; all of them without it
+     */
+    async _refit(sheets = this._all()) {
+        await Promise.all(sheets.filter(({size, isLoading}) => size && !isLoading).map(async sheet => {
             try {
                 sheet.size = await this._panels.fit(sheet.id, this._roomFor(sheet));
             } catch (error) {
@@ -329,17 +356,31 @@ export class Presenter {
      * @returns {string} what it is, in one line
      */
     _describe(sheet) {
-        const {name, place, area, size, spot, stay, seconds} = sheet;
-        const where = area ? `area ${area.join(', ')}` : place;
+        const {name, size, spot, stay, seconds} = sheet;
         const covered = this._all().filter(other => other !== sheet && other.size && other.spot &&
             isOverlapping({...spot, ...size}, {...other.spot, ...other.size})).map(other => `"${other.name}"`);
         return [
-            `- "${name}": ${where} of monitor ${this._monitorOf(sheet) + 1}, ${size.width}×${size.height} pixels`,
+            `- "${name}": ${this._whereIs(sheet)} of monitor ${this._monitorOf(sheet) + 1}, ` +
+                `${size.width}×${size.height} pixels`,
             stay ? 'stays' : 'goes with a click beside it',
             seconds && `goes after ${seconds} seconds`,
             size.isCut && 'the page is higher than that, so they have to scroll',
             covered.length && `overlaps with ${covered.join(', ')}`,
         ].filter(Boolean).join('; ');
+    }
+
+    /**
+     * @param {object} sheet - a sheet
+     * @returns {string} where on its monitor it is, for the agent
+     */
+    _whereIs(sheet) {
+        const {place, area, dropped, spot} = sheet;
+        if (!dropped)
+            return area ? `area ${area.join(', ')}` : place;
+        const {free} = areasOf(this._monitorOf(sheet));
+        const right = Math.round((spot.x - free.x) / free.width * 100);
+        const down = Math.round((spot.y - free.y) / free.height * 100);
+        return `where they dragged it, ${right}% from the left and ${down}% from the top`;
     }
 }
 

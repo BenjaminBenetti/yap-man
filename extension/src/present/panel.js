@@ -1,6 +1,8 @@
 import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 
+import {lastWindow} from '../ui/lastWindow.js';
 import {Plate} from './plate.js';
 
 const APPEAR_MS = 240;
@@ -18,8 +20,10 @@ export class Panel {
      * @param {Function} report.getPlace - returns where to put it, {x, y}; with isFull if it is
      *     all of the monitor there, also of the top bar
      * @param {Function} [report.onResize] - called with its width and height when they change
+     * @param {Function} [report.onDrop] - called when someone dragged it, with its monitor, from 0,
+     *     and where it is on the stage: x and y
      */
-    constructor(window, {above = 0}, {getPlace, onResize}) {
+    constructor(window, {above = 0}, {getPlace, onResize, onDrop}) {
         this._window = window;
         this._above = above;
         this._getPlace = getPlace;
@@ -31,6 +35,8 @@ export class Panel {
         // GNOME sorts it in among the other windows once there is something to see.
         this._isSortedIn = false;
         this._isPlacing = false;
+        this._isDragged = false;
+        this._handback = 0;
         this._actor.connectObject('first-frame', () => {
             this._isSortedIn = true;
             window.make_above();
@@ -49,6 +55,13 @@ export class Panel {
             if (!this._isPlacing)
                 this.place();
         }, this);
+        global.display.connectObject('grab-op-begin', (_display, dragged) => {
+            if (this.isOf(dragged))
+                this._isDragged = true;
+        }, 'grab-op-end', (_display, dragged) => {
+            if (this.isOf(dragged))
+                this._drop(onDrop);
+        }, this);
     }
 
     /** Lets people see it. */
@@ -64,17 +77,12 @@ export class Panel {
         });
     }
 
-    /** Puts it where it belongs now. */
+    /** Puts it where it belongs now. While someone drags it, that is where they have it. */
     place() {
         const before = this._window.get_frame_rect();
         const {x, y, isFull = false} = this._getPlace();
-        this._isPlacing = true;
-        if (!isFull && this._window.is_fullscreen())
-            this._window.unmake_fullscreen();
-        this._window.move_frame(true, Math.round(x), Math.round(y));
-        if (isFull && this._isSortedIn && !this._window.is_fullscreen())
-            this._window.make_fullscreen();
-        this._isPlacing = false;
+        if (!this._isDragged)
+            this._move(x, y, isFull);
         const frame = this._window.get_frame_rect();
         const buffer = this._window.get_buffer_rect();
         const above = isFull ? 0 : this._above;
@@ -83,6 +91,48 @@ export class Panel {
             width: frame.width, height: frame.height - above,
         }, isFull);
         this._glide(before.x - frame.x, before.y - frame.y);
+    }
+
+    /**
+     * Puts it where it belongs after someone dragged it. The press on the title took the keyboard
+     * from the app in use, which gets it back.
+     *
+     * @param {Function} [onDrop] - see the constructor
+     */
+    _drop(onDrop) {
+        this._isDragged = false;
+        onDrop?.({...this.area, monitor: this._window.get_monitor()});
+        this.place();
+        // GNOME lets nothing else have it before it is done with the mouse.
+        this._cancelHandback();
+        this._handback = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+            this._handback = 0;
+            if (this._window.has_focus())
+                lastWindow()?.focus(global.display.get_current_time_roundtrip());
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    /** Leaves the keyboard where it is. */
+    _cancelHandback() {
+        if (this._handback)
+            GLib.source_remove(this._handback);
+        this._handback = 0;
+    }
+
+    /**
+     * @param {number} x - where to put the window
+     * @param {number} y - see x
+     * @param {boolean} isFull - whether it is all of the monitor there
+     */
+    _move(x, y, isFull) {
+        this._isPlacing = true;
+        if (!isFull && this._window.is_fullscreen())
+            this._window.unmake_fullscreen();
+        this._window.move_frame(true, Math.round(x), Math.round(y));
+        if (isFull && this._isSortedIn && !this._window.is_fullscreen())
+            this._window.make_fullscreen();
+        this._isPlacing = false;
     }
 
     /**
@@ -131,6 +181,8 @@ export class Panel {
 
     /** Lets go of the window. */
     destroy() {
+        this._cancelHandback();
+        global.display.disconnectObject(this);
         this._window.disconnectObject(this);
         this._actor.disconnectObject(this);
         this._plate.destroy();

@@ -25,7 +25,7 @@ One call shows one panel or many at once, and changes those that are there. Comp
 - seconds has it go by itself after that time.
 - Give either html, or file with a page that the thinker made. If that file is a program, what it prints is the page, and every is how many seconds to wait until it runs again. The thinker can make such a program for anything that changes: ask it for that.
 
-A panel covers what is behind it, for them and for you: move or close it before you use something there. Which panels there are is in <screens>. They can also close one themselves, with the cross that shows when they point at it; then leave it closed.
+A panel covers what is behind it, for them and for you: move or close it before you use something there. Which panels there are is in <screens>. They can also close one themselves, with the cross that shows when they point at it; then leave it closed. And they can drag one somewhere else by its title. <screens> says so, and it stays there as long as you leave out place, area and monitor for it: do that, unless they ask you to move it.
 
 ${PAGE}`;
 

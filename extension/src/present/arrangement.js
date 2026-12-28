@@ -56,6 +56,9 @@ export function roomFor(panel, {whole, free}) {
  * of the monitor. What does not fit goes in a second line, further in. If there is no room
  * at all, they cover each other.
  *
+ * One that a person dragged is where they left it. As long as it covers a part of the place that
+ * it had, that stays free, so that the others do not move below it. After that, they close up.
+ *
  *   ┌──────────────────────────┐
  *   │ [top left 1]   [right 1] │
  *   │ [top left 2]   [right 2] │
@@ -63,11 +66,51 @@ export function roomFor(panel, {whole, free}) {
  *   │   [bottom 1] [bottom 2]  │
  *   └──────────────────────────┘
  *
- * @param {object[]} panels - for each place or area, and size: its width and height
+ * @param {object[]} panels - for each place or area, and size: its width and height; and for one
+ *     that was dragged also dropped: how far from the corner of the monitor it is, x and y
  * @param {object} monitor - see roomFor
  * @returns {{x: number, y: number}[]} where each of them goes
  */
-export function arrange(panels, {whole, free}) {
+export function arrange(panels, monitor) {
+    const dropped = new Map(panels.filter(panel => panel.dropped)
+        .map(panel => [panel, spotOf(panel, monitor)]));
+    const first = share(panels, monitor);
+    const isAway = panel => dropped.has(panel) &&
+        !isOverlapping({...first.get(panel), ...panel.size}, {...dropped.get(panel), ...panel.size});
+    const spots = share(panels.filter(panel => !isAway(panel)), monitor);
+    return panels.map(panel => dropped.get(panel) ?? spots.get(panel));
+}
+
+/**
+ * @param {object} one - an area: x, y, width and height
+ * @param {object} other - see one
+ * @returns {boolean} whether one is on top of a part of the other
+ */
+export function isOverlapping(one, other) {
+    return one.x < other.x + other.width && other.x < one.x + one.width &&
+        one.y < other.y + other.height && other.y < one.y + one.height;
+}
+
+/**
+ * @param {object} panel - one that a person dragged, see arrange
+ * @param {object} monitor - see roomFor
+ * @returns {{x: number, y: number}} where it is: where they left it, but not over the edge
+ */
+function spotOf({dropped, size}, {whole, free}) {
+    return {
+        x: within(whole.x + dropped.x, free.x, Math.max(free.x + free.width - size.width, free.x)),
+        y: within(whole.y + dropped.y, free.y, Math.max(free.y + free.height - size.height, free.y)),
+    };
+}
+
+/**
+ * Finds the places of panels that nobody dragged.
+ *
+ * @param {object[]} panels - see arrange
+ * @param {object} monitor - see roomFor
+ * @returns {Map<object, {x: number, y: number}>} where each of them goes
+ */
+function share(panels, {whole, free}) {
     const inner = {
         x: free.x + GAP, y: free.y + GAP, width: free.width - 2 * GAP, height: free.height - 2 * GAP,
     };
@@ -88,18 +131,10 @@ export function arrange(panels, {whole, free}) {
             });
         });
     }
-    return panels.map(panel => found.get(panel) ?? (panel.area ? partOf(free, panel.area) : whole))
-        .map(({x, y}) => ({x, y}));
-}
-
-/**
- * @param {object} one - an area: x, y, width and height
- * @param {object} other - see one
- * @returns {boolean} whether one is on top of a part of the other
- */
-export function isOverlapping(one, other) {
-    return one.x < other.x + other.width && other.x < one.x + one.width &&
-        one.y < other.y + other.height && other.y < one.y + one.height;
+    return new Map(panels.map(panel => {
+        const {x, y} = found.get(panel) ?? (panel.area ? partOf(free, panel.area) : whole);
+        return [panel, {x, y}];
+    }));
 }
 
 /**
